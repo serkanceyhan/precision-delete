@@ -1,0 +1,20 @@
+{
+    "name": "flux360/smart-delete-manager",
+    "description": "Bulk delete products and posts safely with translation sync and redirects.",
+    "type": "wordpress-plugin",
+    "license": "GPL-2.0-or-later",
+    "authors": [
+        {
+            "name": "Serkan Ceyhan",
+            "email": "info@flux360.net"
+        }
+    ],
+    "autoload": {
+        "psr-4": {
+            "SmartDeleteManager\\": "src/"
+        }
+    },
+    "require-dev": {
+        "wp-coding-standards/wpcs": "^3.0"
+    }
+}
