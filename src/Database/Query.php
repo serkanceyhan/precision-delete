@@ -23,7 +23,7 @@ class Query {
         $matched_ids = [];
 
         // Cache Key Generation
-        $cache_key = 'sdm_search_' . md5($term . $mode . $match_type . serialize($post_types));
+        $cache_key = 'fsdm_search_' . md5($term . $mode . $match_type . serialize($post_types));
         $cache_group = 'smart_delete_manager';
         $cached_results = wp_cache_get($cache_key, $cache_group);
 

@@ -16,18 +16,18 @@ class Assets {
     public function __construct($plugin_name, $version) {
         $this->plugin_name = $plugin_name;
         $this->version = $version;
-        $this->ajax_nonce_action = 'sdm_nonce';
+        $this->ajax_nonce_action = 'fsdm_nonce';
         $this->ajax_nonce_name = 'security';
     }
 
     public function enqueue_styles($hook) {
-        if ('toplevel_page_smart-delete-manager' !== $hook) {
+        if ('toplevel_page_flux360-precision-delete' !== $hook) {
             return;
         }
 
         wp_enqueue_style(
             $this->plugin_name . '-css', 
-            SMART_DELETE_MANAGER_URL . 'assets/css/admin.css', 
+            FSDM_URL . 'assets/css/admin.css', 
             [], 
             $this->version, 
             'all'
@@ -35,44 +35,56 @@ class Assets {
     }
 
     public function enqueue_scripts($hook) {
-        if ('toplevel_page_smart-delete-manager' !== $hook) {
+        if ('toplevel_page_flux360-precision-delete' !== $hook) {
             return;
         }
 
         wp_enqueue_script(
             $this->plugin_name . '-js', 
-            SMART_DELETE_MANAGER_URL . 'assets/js/admin.js', 
+            FSDM_URL . 'assets/js/admin.js', 
             ['jquery'], 
             $this->version, 
             true
         );
 
         $languages = []; 
-        // Note: Duplication of logic with Page::get_active_languages. 
-        // ideally kept in a helper or passed down. For now simpler to re-fetch or keep empty if JS doesn't strictly need it to load config.
-        // Actually JS needs it for filters.
+        // Normalize language data to consistent key-value format (code => name)
         if (defined('ICL_SITEPRESS_VERSION')) {
-            $languages = apply_filters('wpml_active_languages', NULL, 'orderby=id&order=desc'); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
+            $raw = apply_filters('wpml_active_languages', NULL, 'orderby=id&order=desc'); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
+            if (is_array($raw)) {
+                foreach ($raw as $lang) {
+                    if (isset($lang['language_code']) && isset($lang['translated_name'])) {
+                        $languages[$lang['language_code']] = $lang['translated_name'];
+                    }
+                }
+            }
         } elseif (function_exists('pll_the_languages')) {
-            $languages = pll_the_languages(['raw' => 1]);
+            $raw = pll_the_languages(['raw' => 1]);
+            if (is_array($raw)) {
+                foreach ($raw as $lang) {
+                    if (isset($lang['slug']) && isset($lang['name'])) {
+                        $languages[$lang['slug']] = $lang['name'];
+                    }
+                }
+            }
         }
 
-        wp_localize_script($this->plugin_name . '-js', 'sdm_vars', [
+        wp_localize_script($this->plugin_name . '-js', 'fsdm_vars', [
             'ajaxurl'  => admin_url('admin-ajax.php'),
             'nonce'    => wp_create_nonce($this->ajax_nonce_action),
             'languages' => $languages,
             'current_lang' => $this->get_current_admin_lang(),
             'strings'  => [
-                'translations'   => __('Çeviriler', 'smart-delete-manager'),
-                'add'            => __('Ekle', 'smart-delete-manager'),
-                'added'          => __('Eklendi', 'smart-delete-manager'),
-                'selected_added' => __('Seçilenler sepete eklendi!', 'smart-delete-manager'),
-                'trash_confirm'  => __('Sepetteki tüm öğeler çöpe atılacak ve yönlendirilecek. Devam etmek istiyor musunuz?', 'smart-delete-manager'),
-                'confirm_delete' => __('Bu öğeleri silmek istediğinizden emin misiniz?', 'smart-delete-manager'),
-                'deleting'       => __('Siliniyor...', 'smart-delete-manager'),
-                'deleted'        => __('Silindi', 'smart-delete-manager'),
-                'error'          => __('Hata', 'smart-delete-manager'),
-                'no_results'     => __('Sonuç bulunamadı.', 'smart-delete-manager')
+                'translations'   => __('Çeviriler', 'flux360-precision-delete'),
+                'add'            => __('Ekle', 'flux360-precision-delete'),
+                'added'          => __('Eklendi', 'flux360-precision-delete'),
+                'selected_added' => __('Seçilenler sepete eklendi!', 'flux360-precision-delete'),
+                'trash_confirm'  => __('Sepetteki tüm öğeler çöpe atılacak ve yönlendirilecek. Devam etmek istiyor musunuz?', 'flux360-precision-delete'),
+                'confirm_delete' => __('Bu öğeleri silmek istediğinizden emin misiniz?', 'flux360-precision-delete'),
+                'deleting'       => __('Siliniyor...', 'flux360-precision-delete'),
+                'deleted'        => __('Silindi', 'flux360-precision-delete'),
+                'error'          => __('Hata', 'flux360-precision-delete'),
+                'no_results'     => __('Sonuç bulunamadı.', 'flux360-precision-delete')
             ]
         ]);
     }

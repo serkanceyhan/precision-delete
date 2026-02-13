@@ -17,8 +17,8 @@ class Plugin {
     protected $version;
 
     public function __construct() {
-        $this->plugin_name = 'smart-delete-manager';
-        $this->version = '2.0.5';
+        $this->plugin_name = 'flux360-precision-delete';
+        $this->version = '2.1.0';
         
         $this->load_dependencies();
         $this->define_admin_hooks();
@@ -40,10 +40,10 @@ class Plugin {
         add_action('admin_enqueue_scripts', [$plugin_assets, 'enqueue_styles']);
         add_action('admin_enqueue_scripts', [$plugin_assets, 'enqueue_scripts']);
 
-        // AJAX
+        // AJAX - action names must match JS (sdm_match_items, sdm_process_delete)
         $plugin_ajax = new Ajax();
-        add_action('wp_ajax_sdm_handle_match', [$plugin_ajax, 'handle_match']);
-        add_action('wp_ajax_sdm_process_delete', [$plugin_ajax, 'process_delete']);
+        add_action('wp_ajax_fsdm_match_items', [$plugin_ajax, 'handle_match']);
+        add_action('wp_ajax_fsdm_process_delete', [$plugin_ajax, 'process_delete']);
     }
 
     public function run() {

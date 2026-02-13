@@ -4,6 +4,7 @@ vendor/
 
 # Build outputs
 dist/
+flux360-precision-delete/
 *.zip
 
 # IDE

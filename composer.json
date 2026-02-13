@@ -1,5 +1,5 @@
 {
-    "name": "flux360/smart-delete-manager",
+    "name": "flux360/precision-delete",
     "description": "Bulk delete products and posts safely with translation sync and redirects.",
     "type": "wordpress-plugin",
     "license": "GPL-2.0-or-later",

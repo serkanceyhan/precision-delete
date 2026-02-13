@@ -11,10 +11,10 @@ if (!defined('ABSPATH')) {
 class Ajax {
 
     public function handle_match() {
-        check_ajax_referer('sdm_nonce', 'security');
+        check_ajax_referer('fsdm_nonce', 'security');
 
         if (!current_user_can('manage_options')) {
-            wp_send_json_error(__('Unauthorized', 'smart-delete-manager'));
+            wp_send_json_error(__('Unauthorized', 'flux360-precision-delete'));
         }
 
         // Processing inputs with strict unslash and validation
@@ -29,8 +29,8 @@ class Ajax {
         $match_type_raw = isset($_POST['match_type']) ? wp_unslash($_POST['match_type']) : 'contains'; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
         $match_type = sanitize_text_field($match_type_raw);
 
-        // v1.3 doesn't send post_types, it uses product and post by default
-        $post_types = ['product', 'post'];
+        // v1.3 doesn't send post_types, it uses product and post by default. Added page support.
+        $post_types = ['product', 'post', 'page'];
 
         $lang_raw = isset($_POST['lang']) ? wp_unslash($_POST['lang']) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
         $filter_lang = sanitize_text_field($lang_raw);
@@ -86,7 +86,7 @@ class Ajax {
 
                 $taxonomy = (get_post_type($id) === 'product') ? 'product_cat' : 'category';
                 $terms = get_the_terms($id, $taxonomy);
-                $target_name = __('No Category Found', 'smart-delete-manager'); 
+                $target_name = __('No Category Found', 'flux360-precision-delete'); 
                 $target_url = '#';
 
                 if ($terms && !is_wp_error($terms)) {
@@ -101,7 +101,7 @@ class Ajax {
                     'title' => get_the_title($id),
                     'type' => get_post_type($id), 
                     'permalink' => get_permalink($id),
-                    'thumb' => get_the_post_thumbnail_url($id, [40, 40]) ?: SMART_DELETE_MANAGER_URL . 'assets/images/placeholder.png',
+                    'thumb' => get_the_post_thumbnail_url($id, [40, 40]) ?: FSDM_URL . 'assets/images/placeholder.png',
                     'target_name' => $target_name, 
                     'target_url' => $target_url,
                     'sku' => get_post_meta($id, '_sku', true) ?: '-',
@@ -114,10 +114,10 @@ class Ajax {
     }
 
     public function process_delete() {
-        check_ajax_referer('sdm_nonce', 'security');
+        check_ajax_referer('fsdm_nonce', 'security');
 
         if (!current_user_can('manage_options')) {
-            wp_send_json_error(__('Unauthorized', 'smart-delete-manager'));
+            wp_send_json_error(__('Unauthorized', 'flux360-precision-delete'));
         }
 
         // SECURITY: Recursive Sanitization using v2.0 pattern
@@ -128,8 +128,8 @@ class Ajax {
         
         $items = $this->sanitize_array_recursive($raw_items);
 
-        $redirect_map = get_option('sdm_redirect_map', []);
-        $history = get_option('sdm_delete_history', []);
+        $redirect_map = get_option('fsdm_redirect_map', []);
+        $history = get_option('fsdm_delete_history', []);
         
         foreach ($items as $item) {
             $post_id = intval($item['id']);
@@ -147,8 +147,8 @@ class Ajax {
             wp_delete_post($post_id, false); 
         }
         
-        update_option('sdm_redirect_map', $redirect_map);
-        update_option('sdm_delete_history', array_slice($history, -100));
+        update_option('fsdm_redirect_map', $redirect_map);
+        update_option('fsdm_delete_history', array_slice($history, -100));
         wp_send_json_success();
     }
 

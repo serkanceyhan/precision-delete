@@ -10,10 +10,10 @@ class Menu {
 
     public function add_admin_menu() {
         add_menu_page(
-            __('Smart Delete Manager', 'smart-delete-manager'),
-            __('Smart Delete', 'smart-delete-manager'),
+            __('flux360 Precision Delete', 'flux360-precision-delete'),
+            __('Precision Delete', 'flux360-precision-delete'),
             'manage_options',
-            'smart-delete-manager',
+            'flux360-precision-delete',
             [$this, 'render_admin_page'],
             'dashicons-trash',
             80
