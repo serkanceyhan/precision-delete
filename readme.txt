@@ -2,8 +2,8 @@
 Contributors: flux360, serkanceyhan
 Tags: bulk delete, woocommerce, seo, redirect, cleanup
 Requires at least: 5.8
-Tested up to: 6.7
-Stable tag: 2.1.2
+Tested up to: 6.9
+Stable tag: 3.0.2
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
@@ -37,7 +37,45 @@ Unlike standard cleanup tools, we focus on **Safety** and **SEO Integrity**.
 
 1. Upload the `flux360-precision-delete` folder to the `/wp-content/plugins/` directory.
 2. Activate the plugin through the 'Plugins' menu in WordPress.
-3. Go to **Tools > Precision Delete** to start.
+3. A new menu item **"Precision Delete"** will appear in your main admin sidebar (with a trash icon). Click on it to access the dashboard.
+
+== Usage ==
+
+**Step 1: Search for Items**
+Use the dashboard to find the content you want to delete.
+
+1.  **Match Logic:** Choose how strictly you want to match your keywords:
+    *   *Exact Match:* Only matches items with the exact title.
+    *   *Contains (Partial):* Matches items containing the keyword.
+    *   *Starts With:* Matches items beginning with the keyword.
+2.  **Search In:**
+    *   *Auto:* Searches all supported content types.
+    *   *SKU / Name:* Restrict search to specific fields (useful for products).
+3.  **Language (Optional):** If you use WPML or Polylang, select a specific language to filter results.
+4.  **Include Media:** Check this if you also want to search for Media Library items.
+5.  **Enter Keywords:** Type your search terms in the text area (one keyword per line). **Do not use commas** to separate terms.
+6.  Click **"Start Smart Search"**.
+
+**Step 2: Review Results & Translations**
+The plugin displays found items with intelligent options.
+
+1.  **Review Items:** check the list of found items.
+2.  **Automatic Redirects:** The plugin automatically suggests a redirect target (usually the item's **Parent Category**). This ensures users landing on the deleted URL are guided to a relevant page instead of a 404 error.
+    *   *Toggle Redirect:* Uncheck the box in the "301" column if you strictly want a 404 for a specific item.
+3.  **Multilingual Sync:** If an item has translations, they will appear nested below the main item.
+    *   They are selected by default. Uncheck any translation you wish to keep while deleting the main item.
+4.  Click **"Add to Cart"** (or "Add All to Cart") to stage them for deletion.
+
+**Step 3: Process Deletion**
+Finalize the cleanup.
+
+1.  Review your **"Cart"** on the right side of the screen.
+2.  Click **"MOVE TO TRASH & REDIRECT"**.
+3.  Confirm the action. The items will be deleted (moved to trash or permanently deleted based on WordPress settings) and the 301 redirects will be created instantly.
+
+**Step 4: History**
+*   The "History" table at the bottom shows recently deleted items and their active redirect targets.
+
 
 == Frequently Asked Questions ==
 
@@ -52,11 +90,28 @@ If you choose "Move to Trash," you can restore them via the standard WordPress T
 
 == Screenshots ==
 
-1. The intuitive dashboard with advanced filtering options.
-2. Configuring auto-redirects and multilingual sync settings.
-3. The History Log showing redirected URLs and deletion stats.
+1. Configure dynamic access control so Shop Managers can use the plugin.
+2. The detailed History Log showing redirected URLs and deletion stats.
+3. The intuitive dashboard with advanced filtering options and inline redirect management.
+4. Floating Precision Delete Cart widget seamlessly integrated into WordPress post and product lists.
+5. The centralized Trash Manager dashboard for bulk restore and force delete operations.
 
 == Changelog ==
+
+= 3.0.2 =
+* Hotfix: Pushed missing files `CartUI.php`, `Settings.php`, and `TrashPage.php` to the WordPress repository that were previously missing from the SVN commit.
+
+= 3.0.1 =
+* Hotfix: Resolved a fatal error caused by explicitly missing manual class inclusions for environments with strict autoloader restrictions.
+
+= 3.0.0 =
+* Major Feature: Added floating Precision Delete Cart widget to standard WP post and product lists.
+* Major Feature: Added centralized Trash Manager dashboard for bulk restore and force delete.
+* Enhancement: Redesigned the UX to prevent backend dashboard redirects when deleting items. 
+* Enhancement: WooCommerce product category resolution now actively defaults to the primary `product_cat` instead of simple `category`.
+* Enhancement: Added "Permanent Delete (Skip Trash)" options across the board.
+* Enhancement: Added "Delete All" fast-action to search results.
+* Security: Elevated codebase to stricter PHPCS standards, replacing standard redirects with safe redirects and adding caching wrappers to direct DB queries.
 
 = 2.1.2 =
 * Official stable release for WordPress.org.

@@ -22,33 +22,33 @@ if (defined('ICL_LANGUAGE_CODE')) {
         <!-- LEFT COLUMN: Search & Settings -->
         <div class="fsdm-main">
             <div class="postbox">
-                <h2 class="hndle"><span style="color:#c0392b;">1. <?php esc_html_e('Arama ve Hassasiyet Ayarları', 'flux360-precision-delete'); ?></span></h2>
+                <h2 class="hndle"><span style="color:#c0392b;">1. <?php esc_html_e('Search & Precision Settings', 'flux360-precision-delete'); ?></span></h2>
                 <div class="inside">
                     
                     <!-- Settings Row -->
                     <div class="fsdm-settings-row">
                         <!-- Match Type -->
                         <div class="mode-section">
-                            <strong><?php esc_html_e('Eşleşme Mantığı:', 'flux360-precision-delete'); ?></strong><br>
-                            <label><input type="radio" name="fsdm_match_type" value="exact"> <?php esc_html_e('Tam Eşleşme', 'flux360-precision-delete'); ?></label>
-                            <label><input type="radio" name="fsdm_match_type" value="contains" checked> <?php esc_html_e('İçerir (Kısmi)', 'flux360-precision-delete'); ?></label>
-                            <label><input type="radio" name="fsdm_match_type" value="starts"> <?php esc_html_e('İle Başlar', 'flux360-precision-delete'); ?></label>
+                            <strong><?php esc_html_e('Match Logic:', 'flux360-precision-delete'); ?></strong><br>
+                            <label><input type="radio" name="fsdm_match_type" value="exact"> <?php esc_html_e('Exact Match', 'flux360-precision-delete'); ?></label>
+                            <label><input type="radio" name="fsdm_match_type" value="contains" checked> <?php esc_html_e('Contains (Partial)', 'flux360-precision-delete'); ?></label>
+                            <label><input type="radio" name="fsdm_match_type" value="starts"> <?php esc_html_e('Starts With', 'flux360-precision-delete'); ?></label>
                         </div>
                         
                         <!-- Search Mode -->
                         <div class="mode-section">
-                            <strong><?php esc_html_e('Şurada Ara:', 'flux360-precision-delete'); ?></strong><br>
-                            <label><input type="radio" name="fsdm_mode" value="auto" checked> <?php esc_html_e('Otomatik', 'flux360-precision-delete'); ?></label>
-                            <label><input type="radio" name="fsdm_mode" value="sku"> <?php esc_html_e('Sadece SKU', 'flux360-precision-delete'); ?></label>
-                            <label><input type="radio" name="fsdm_mode" value="name"> <?php esc_html_e('Sadece İsim', 'flux360-precision-delete'); ?></label>
+                            <strong><?php esc_html_e('Search In:', 'flux360-precision-delete'); ?></strong><br>
+                            <label><input type="radio" name="fsdm_mode" value="auto" checked> <?php esc_html_e('Auto', 'flux360-precision-delete'); ?></label>
+                            <label><input type="radio" name="fsdm_mode" value="sku"> <?php esc_html_e('SKU Only', 'flux360-precision-delete'); ?></label>
+                            <label><input type="radio" name="fsdm_mode" value="name"> <?php esc_html_e('Name Only', 'flux360-precision-delete'); ?></label>
                         </div>
                         
                         <!-- Language Dropdown -->
                         <?php if (!empty($fsdm_languages) && count($fsdm_languages) > 1): ?>
                         <div class="mode-section">
-                            <strong><?php esc_html_e('Dil:', 'flux360-precision-delete'); ?></strong><br>
+                            <strong><?php esc_html_e('Language:', 'flux360-precision-delete'); ?></strong><br>
                             <select id="fsdm-lang" style="min-width:150px;">
-                                <option value=""><?php esc_html_e('Tümü', 'flux360-precision-delete'); ?></option>
+                                <option value=""><?php esc_html_e('All', 'flux360-precision-delete'); ?></option>
                                 <?php foreach ($fsdm_languages as $fsdm_code => $fsdm_name): ?>
                                     <?php 
                                     if (is_array($fsdm_name)) {
@@ -68,7 +68,7 @@ if (defined('ICL_LANGUAGE_CODE')) {
                     
                     <!-- Media Checkbox -->
                     <div class="mode-section">
-                        <label><input type="checkbox" id="fsdm-media"> <?php esc_html_e('Ortam Dosyalarını Dahil Et', 'flux360-precision-delete'); ?></label>
+                        <label><input type="checkbox" id="fsdm-media"> <?php esc_html_e('Include Media', 'flux360-precision-delete'); ?></label>
                     </div>
                     
                     <!-- Search Textarea -->
@@ -79,11 +79,14 @@ if (defined('ICL_LANGUAGE_CODE')) {
                         $fsdm_example = $fsdm_latest[0]->post_title;
                     }
                     ?>
-                    <textarea id="fsdm-input" rows="6" style="width:100%;" placeholder="<?php echo esc_attr__('Örnek:', 'flux360-precision-delete') . ' ' . esc_attr($fsdm_example); ?>"></textarea>
+                    <textarea id="fsdm-input" rows="6" style="width:100%;" placeholder="<?php echo esc_attr__('Example:', 'flux360-precision-delete') . ' ' . esc_attr($fsdm_example); ?>"></textarea>
+                    <p class="description" style="font-size:12px; color:#666; margin-top:5px;">
+                        <?php esc_html_e('Enter multiple items one per line. (Do not use commas)', 'flux360-precision-delete'); ?>
+                    </p>
                     
                     <p>
                         <button id="btn-match" class="button button-primary" style="background:#c0392b; border-color:#a93226;">
-                            <?php esc_html_e('Akıllı Aramayı Başlat', 'flux360-precision-delete'); ?>
+                            <?php esc_html_e('Start Smart Search', 'flux360-precision-delete'); ?>
                         </button>
                         <span class="spinner fsdm-loader" style="float:none; margin-left:10px;"></span>
                     </p>
@@ -92,19 +95,20 @@ if (defined('ICL_LANGUAGE_CODE')) {
             
             <!-- Results Area -->
             <div id="res-wrap" class="postbox" style="display:none;">
-                <h2 class="hndle"><span>2. <?php esc_html_e('Eşleşen Öğeler', 'flux360-precision-delete'); ?></span></h2>
+                <h2 class="hndle"><span>2. <?php esc_html_e('Matched Items & Actions', 'flux360-precision-delete'); ?></span></h2>
                 <div class="inside">
                     <p>
-                        <button id="btn-add-bulk" class="button"><?php esc_html_e('Tümünü Sepete Ekle', 'flux360-precision-delete'); ?></button>
+                        <button id="btn-trash-bulk" class="button button-secondary"><?php esc_html_e('Move Selected to Trash', 'flux360-precision-delete'); ?></button>
+                        <button id="btn-del-bulk" class="button button-primary" style="background:#c0392b; border-color:#a93226;"><?php esc_html_e('Permanently Delete Selected', 'flux360-precision-delete'); ?></button>
                     </p>
                     <table class="wp-list-table widefat fixed striped">
                         <thead>
                             <tr>
                                 <th style="width:30px;"><input type="checkbox" id="check-all"></th>
-                                <th><?php esc_html_e('Öğe', 'flux360-precision-delete'); ?></th>
-                                <th style="width:150px;"><?php esc_html_e('Yönlendirilecek Yer', 'flux360-precision-delete'); ?></th>
+                                <th><?php esc_html_e('Item', 'flux360-precision-delete'); ?></th>
+                                <th style="width:250px;"><?php esc_html_e('Redirect Target (Editable)', 'flux360-precision-delete'); ?></th>
                                 <th style="width:60px;"><?php esc_html_e('301', 'flux360-precision-delete'); ?></th>
-                                <th style="width:80px;"><?php esc_html_e('Ekle', 'flux360-precision-delete'); ?></th>
+                                <th style="width:200px;"><?php esc_html_e('Actions', 'flux360-precision-delete'); ?></th>
                             </tr>
                         </thead>
                         <tbody id="match-results">
@@ -114,31 +118,18 @@ if (defined('ICL_LANGUAGE_CODE')) {
                 </div>
             </div>
         </div>
-        
-        <!-- RIGHT COLUMN: Cart/Sepet -->
-        <div class="fsdm-sidebar">
-            <h3 style="margin-top:0; color:#c0392b;"><?php esc_html_e('Sepet', 'flux360-precision-delete'); ?> (<span id="q-count">0</span>)</h3>
-            <ul id="q-list" style="max-height:300px; overflow-y:auto; padding:0; margin:0; list-style:none;"></ul>
-            <hr>
-            <button id="btn-del-all" class="button button-primary" style="width:100%; background:#c0392b; border-color:#a93226; margin-bottom:8px;">
-                <?php esc_html_e('ÇÖPE AT & YÖNLENDİR', 'flux360-precision-delete'); ?>
-            </button>
-            <p style="text-align:center;">
-                <a href="#" id="btn-clear"><?php esc_html_e('Sepeti Temizle', 'flux360-precision-delete'); ?></a>
-            </p>
-        </div>
     </div>
     
     <!-- History Table -->
-            <h2 class="hndle"><span><?php esc_html_e('Son Geçmiş', 'flux360-precision-delete'); ?></span></h2>
+            <h2 class="hndle"><span><?php esc_html_e('Recent History', 'flux360-precision-delete'); ?></span></h2>
         <div class="inside">
             <table class="wp-list-table widefat fixed striped">
                 <thead>
                     <tr>
-                        <th><?php esc_html_e('Tarih', 'flux360-precision-delete'); ?></th>
-                        <th><?php esc_html_e('Öğe', 'flux360-precision-delete'); ?></th>
-                        <th><?php esc_html_e('Tür', 'flux360-precision-delete'); ?></th>
-                        <th><?php esc_html_e('Yönlendirilen Yer', 'flux360-precision-delete'); ?></th>
+                        <th><?php esc_html_e('Date', 'flux360-precision-delete'); ?></th>
+                        <th><?php esc_html_e('Item', 'flux360-precision-delete'); ?></th>
+                        <th><?php esc_html_e('Type', 'flux360-precision-delete'); ?></th>
+                        <th><?php esc_html_e('Redirected To', 'flux360-precision-delete'); ?></th>
                     </tr>
                 </thead>
                 <tbody>
@@ -147,7 +138,7 @@ if (defined('ICL_LANGUAGE_CODE')) {
                     $fsdm_history = array_slice($fsdm_history, 0, 10);
                     if (empty($fsdm_history)): 
                     ?>
-                        <tr><td colspan="4"><?php esc_html_e('Geçmiş bulunamadı.', 'flux360-precision-delete'); ?></td></tr>
+                        <tr><td colspan="4"><?php esc_html_e('No history found.', 'flux360-precision-delete'); ?></td></tr>
                     <?php else: ?>
                         <?php foreach ($fsdm_history as $fsdm_h): ?>
                             <tr>

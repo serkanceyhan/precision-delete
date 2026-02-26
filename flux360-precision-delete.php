@@ -3,7 +3,7 @@
  * Plugin Name:       flux360 Precision Delete
  * Plugin URI:        https://flux360.net/en/wordpress-precision-delete-by-flux360/
  * Description:       Bulk delete products, posts, and media with auto-redirects and multilingual sync.
- * Version:           2.1.2
+ * Version:           3.0.2
  * Author:            flux360
  * Author URI:        https://flux360.net/
  * Text Domain:       flux360-precision-delete
@@ -21,7 +21,7 @@ if (!defined('ABSPATH')) {
 
 // Define plugin constants (with safety checks)
 if (!defined('FSDM_VERSION')) {
-    define('FSDM_VERSION', '2.1.2');
+    define('FSDM_VERSION', '3.0.2');
 }
 if (!defined('FSDM_PATH')) {
     define('FSDM_PATH', plugin_dir_path(__FILE__));
@@ -74,6 +74,11 @@ require_once $fsdm_base . 'src/Admin/Menu.php';
 require_once $fsdm_base . 'src/Admin/Page.php';
 require_once $fsdm_base . 'src/Admin/Assets.php';
 require_once $fsdm_base . 'src/Admin/Ajax.php';
+require_once $fsdm_base . 'src/Admin/CartUI.php';
+require_once $fsdm_base . 'src/Admin/Settings.php';
+require_once $fsdm_base . 'src/Admin/TrashPage.php';
+require_once $fsdm_base . 'src/Frontend/Integration.php';
+require_once $fsdm_base . 'src/Frontend/Redirects.php';
 
 /**
  * The code that runs during plugin activation.

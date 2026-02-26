@@ -13,7 +13,7 @@ class Ajax {
     public function handle_match() {
         check_ajax_referer('fsdm_nonce', 'security');
 
-        if (!current_user_can('manage_options')) {
+        if (!current_user_can('fsdm_use_plugin')) {
             wp_send_json_error(__('Unauthorized', 'flux360-precision-delete'));
         }
 
@@ -44,9 +44,9 @@ class Ajax {
 
         foreach ($lines as $line) {
             $item = trim($line);
-            if (empty($item)) continue;
+            if (empty($item) || strlen($item) < 3) continue;
 
-            $matched_ids = $query->search($item, $mode, $match_type, $post_types);
+            $matched_ids = $query->search($item, $mode, $match_type, $post_types, 500);
             
             foreach ($matched_ids as $id) {
                  // Prevent duplicates in this batch
@@ -86,8 +86,8 @@ class Ajax {
 
                 $taxonomy = (get_post_type($id) === 'product') ? 'product_cat' : 'category';
                 $terms = get_the_terms($id, $taxonomy);
-                $target_name = __('No Category Found', 'flux360-precision-delete'); 
-                $target_url = '#';
+                $target_name = __('Homepage', 'flux360-precision-delete'); 
+                $target_url = get_home_url();
 
                 if ($terms && !is_wp_error($terms)) {
                     $primary_term = $terms[0]; 
@@ -116,7 +116,7 @@ class Ajax {
     public function process_delete() {
         check_ajax_referer('fsdm_nonce', 'security');
 
-        if (!current_user_can('manage_options')) {
+        if (!current_user_can('fsdm_use_plugin')) {
             wp_send_json_error(__('Unauthorized', 'flux360-precision-delete'));
         }
 
@@ -127,14 +127,22 @@ class Ajax {
         }
         
         $items = $this->sanitize_array_recursive($raw_items);
+        
+        $force_delete = isset($_POST['force_delete']) && $_POST['force_delete'] === 'true';
 
         $redirect_map = get_option('fsdm_redirect_map', []);
         $history = get_option('fsdm_delete_history', []);
         
         foreach ($items as $item) {
             $post_id = intval($item['id']);
-            if (isset($item['redirect']) && $item['redirect'] === 'true' && isset($item['target_url']) && $item['target_url'] !== '#') { 
-                $redirect_map[get_permalink($post_id)] = esc_url_raw($item['target_url']); 
+            $permalink = get_permalink($post_id);
+
+            // Loop protection: Do not allow redirecting to itself
+            if (isset($item['redirect']) && $item['redirect'] === 'true' && isset($item['target_url']) && !empty($item['target_url'])) { 
+                $candidate_url = esc_url_raw($item['target_url']);
+                if ($candidate_url !== $permalink && rtrim($candidate_url, '/') !== rtrim($permalink, '/')) {
+                    $redirect_map[$permalink] = $candidate_url; 
+                }
             }
             
             $history[] = [
@@ -143,13 +151,23 @@ class Ajax {
                 'to' => (isset($item['redirect']) && $item['redirect'] === 'true' ? $item['target_url'] : 'None'), 
                 'date' => current_time('mysql')
             ];
-            
-            wp_delete_post($post_id, false); 
+            if ($force_delete) {
+                wp_delete_post($post_id, true);
+            } else {
+                wp_trash_post($post_id);
+            }
         }
         
         update_option('fsdm_redirect_map', $redirect_map);
         update_option('fsdm_delete_history', array_slice($history, -100));
-        wp_send_json_success();
+        
+        // Return the first successfully mapped redirect URL to the client
+        $redirect_to = '';
+        if (!empty($items) && isset($items[0]['redirect']) && $items[0]['redirect'] === 'true' && !empty($items[0]['target_url'])) {
+            $redirect_to = esc_url_raw($items[0]['target_url']);
+        }
+
+        wp_send_json_success(['redirect_to' => $redirect_to]);
     }
 
     private function sanitize_array_recursive($array) {
@@ -180,7 +198,7 @@ class Ajax {
                         // Get category for redirect target
                         $taxonomy = (get_post_type($tr_id) === 'product') ? 'product_cat' : 'category';
                         $terms = get_the_terms($tr_id, $taxonomy);
-                        $target_url = '#';
+                        $target_url = get_home_url();
                         if ($terms && !is_wp_error($terms)) {
                             $target_url = get_term_link($terms[0]);
                         }
@@ -200,7 +218,7 @@ class Ajax {
                 if ($tr_id != $post_id) {
                     $taxonomy = (get_post_type($tr_id) === 'product') ? 'product_cat' : 'category';
                     $terms = get_the_terms($tr_id, $taxonomy);
-                    $target_url = '#';
+                    $target_url = get_home_url();
                     if ($terms && !is_wp_error($terms)) {
                         $target_url = get_term_link($terms[0]);
                     }
@@ -215,5 +233,120 @@ class Ajax {
             }
         }
         return $translations;
+    }
+
+    public function restore_item() {
+        check_ajax_referer('fsdm_nonce', 'security');
+
+        if (!current_user_can('fsdm_use_plugin')) {
+            wp_send_json_error(__('Unauthorized', 'flux360-precision-delete'));
+        }
+
+        $ids_raw = isset($_POST['ids']) ? wp_unslash($_POST['ids']) : []; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+        if (!is_array($ids_raw)) {
+            $ids_raw = [$ids_raw];
+        }
+
+        foreach ($ids_raw as $id) {
+            wp_untrash_post(intval($id));
+        }
+
+        wp_send_json_success();
+    }
+
+    public function force_delete_item() {
+        check_ajax_referer('fsdm_nonce', 'security');
+
+        if (!current_user_can('fsdm_use_plugin')) {
+            wp_send_json_error(__('Unauthorized', 'flux360-precision-delete'));
+        }
+
+        $ids_raw = isset($_POST['ids']) ? wp_unslash($_POST['ids']) : []; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+        if (!is_array($ids_raw)) {
+            $ids_raw = [$ids_raw];
+        }
+
+        foreach ($ids_raw as $id) {
+            wp_delete_post(intval($id), true);
+        }
+
+        wp_send_json_success();
+    }
+
+    public function get_items_by_id() {
+        check_ajax_referer('fsdm_nonce', 'security');
+
+        if (!current_user_can('fsdm_use_plugin')) {
+            wp_send_json_error(__('Unauthorized', 'flux360-precision-delete'));
+        }
+
+        $ids_raw = isset($_POST['ids']) ? wp_unslash($_POST['ids']) : []; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+        if (!is_array($ids_raw)) {
+            $ids_raw = [$ids_raw];
+        }
+
+        $results = [];
+
+        foreach ($ids_raw as $id) {
+            $id = intval($id);
+            if (!$id) continue;
+
+            $post = get_post($id);
+            if (!$post || $post->post_status === 'trash') continue;
+
+            $permalink = get_permalink($post);
+            $target_url = esc_url_raw(home_url('/'));
+            $target_name = __('Homepage', 'flux360-precision-delete');
+
+            // Default category logic for the list (prioritize WooCommerce product_cat, fallback to standard WP category)
+            $product_cats = get_the_terms($post->ID, 'product_cat');
+            if ($product_cats && !is_wp_error($product_cats)) {
+                $target_url = get_term_link($product_cats[0]->term_id, 'product_cat');
+                $target_name = $product_cats[0]->name;
+            } else {
+                $categories = get_the_terms($post->ID, 'category');
+                if ($categories && !is_wp_error($categories)) {
+                    // Try to avoid "Uncategorized" (term ID 1 or slug 'uncategorized') if possible, but use if nothing else is there
+                    $selected_cat = $categories[0];
+                    foreach ($categories as $cat) {
+                        if ($cat->slug !== 'uncategorized' && $cat->term_id !== 1) {
+                            $selected_cat = $cat;
+                            break;
+                        }
+                    }
+                    $target_url = get_category_link($selected_cat->term_id);
+                    $target_name = $selected_cat->name;
+                }
+            }
+
+            $translations = [];
+            if (function_exists('pll_get_post_translations')) {
+                $pll_translations = pll_get_post_translations($post->ID);
+                foreach ($pll_translations as $lang => $tr_id) {
+                    if ($tr_id == $post->ID) continue;
+                    $tr_post = get_post($tr_id);
+                    if ($tr_post) {
+                        $translations[] = [
+                            'id' => $tr_id,
+                            'title' => get_the_title($tr_id),
+                            'lang' => strtoupper($lang),
+                            'target_url' => $target_url,
+                        ];
+                    }
+                }
+            }
+
+            $results[] = [
+                'id' => $post->ID,
+                'title' => get_the_title($post->ID),
+                'input' => __('WP List', 'flux360-precision-delete'),
+                'permalink' => $permalink,
+                'target_url' => $target_url,
+                'target_name' => $target_name,
+                'translations' => $translations,
+            ];
+        }
+
+        wp_send_json_success($results);
     }
 }

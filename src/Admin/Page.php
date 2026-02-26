@@ -9,7 +9,7 @@ if (!defined('ABSPATH')) {
 class Page {
 
     public function render() {
-        if (!current_user_can('manage_options')) {
+        if (!current_user_can('fsdm_use_plugin')) {
             return;
         }
 

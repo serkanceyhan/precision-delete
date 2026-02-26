@@ -1,0 +1,100 @@
+<?php
+
+namespace SmartDeleteManager\Admin;
+
+if (!defined('ABSPATH')) {
+    exit;
+}
+
+class Assets {
+
+    private $plugin_name;
+    private $version;
+    private $ajax_nonce_action;
+    private $ajax_nonce_name;
+
+    public function __construct($plugin_name, $version) {
+        $this->plugin_name = $plugin_name;
+        $this->version = $version;
+        $this->ajax_nonce_action = 'fsdm_nonce';
+        $this->ajax_nonce_name = 'security';
+    }
+
+    public function enqueue_styles($hook) {
+        if ('toplevel_page_flux360-precision-delete' !== $hook) {
+            return;
+        }
+
+        wp_enqueue_style(
+            $this->plugin_name . '-css', 
+            FSDM_URL . 'assets/css/admin.css', 
+            [], 
+            $this->version, 
+            'all'
+        );
+    }
+
+    public function enqueue_scripts($hook) {
+        if ('toplevel_page_flux360-precision-delete' !== $hook) {
+            return;
+        }
+
+        wp_enqueue_script(
+            $this->plugin_name . '-js', 
+            FSDM_URL . 'assets/js/admin.js', 
+            ['jquery'], 
+            $this->version, 
+            true
+        );
+
+        $languages = []; 
+        // Normalize language data to consistent key-value format (code => name)
+        if (defined('ICL_SITEPRESS_VERSION')) {
+            $raw = apply_filters('wpml_active_languages', NULL, 'orderby=id&order=desc'); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
+            if (is_array($raw)) {
+                foreach ($raw as $lang) {
+                    if (isset($lang['language_code']) && isset($lang['translated_name'])) {
+                        $languages[$lang['language_code']] = $lang['translated_name'];
+                    }
+                }
+            }
+        } elseif (function_exists('pll_the_languages')) {
+            $raw = pll_the_languages(['raw' => 1]);
+            if (is_array($raw)) {
+                foreach ($raw as $lang) {
+                    if (isset($lang['slug']) && isset($lang['name'])) {
+                        $languages[$lang['slug']] = $lang['name'];
+                    }
+                }
+            }
+        }
+
+        wp_localize_script($this->plugin_name . '-js', 'fsdm_vars', [
+            'ajaxurl'  => admin_url('admin-ajax.php'),
+            'nonce'    => wp_create_nonce($this->ajax_nonce_action),
+            'languages' => $languages,
+            'current_lang' => $this->get_current_admin_lang(),
+            'strings'  => [
+                'translations'   => __('Translations', 'flux360-precision-delete'),
+                'add'            => __('Add', 'flux360-precision-delete'),
+                'added'          => __('Added', 'flux360-precision-delete'),
+                'selected_added' => __('Selected items added to cart!', 'flux360-precision-delete'),
+                'trash_confirm'  => __('All items in cart will be moved to trash and redirected. Do you want to continue?', 'flux360-precision-delete'),
+                'confirm_delete' => __('Are you sure you want to delete these items?', 'flux360-precision-delete'),
+                'deleting'       => __('Deleting...', 'flux360-precision-delete'),
+                'deleted'        => __('Deleted', 'flux360-precision-delete'),
+                'error'          => __('Error', 'flux360-precision-delete'),
+                'no_results'     => __('No results found.', 'flux360-precision-delete')
+            ]
+        ]);
+    }
+
+    private function get_current_admin_lang() {
+        if (defined('ICL_LANGUAGE_CODE')) {
+            return ICL_LANGUAGE_CODE;
+        } elseif (function_exists('pll_current_language')) {
+            return pll_current_language();
+        }
+        return '';
+    }
+}
