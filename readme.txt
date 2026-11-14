@@ -8,7 +8,7 @@ Requires PHP: 7.4
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
-Bulk delete WooCommerce products, posts, CPTs, and media without breaking SEO. Automatic 301 redirects to categories, WPML/Polylang sync, and safe unused media cleanup.
+SEO-safe bulk delete for WooCommerce products, posts & media with automatic 301 redirects, WPML/Polylang sync, and unused media cleanup.
 
 == Description ==
 
