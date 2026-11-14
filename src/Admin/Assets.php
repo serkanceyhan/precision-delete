@@ -20,8 +20,15 @@ class Assets {
         $this->ajax_nonce_name = 'security';
     }
 
+    private function is_plugin_screen($hook) {
+        if ('edit.php' === $hook) {
+            return true;
+        }
+        return (is_string($hook) && false !== strpos($hook, 'flux360-precision-delete'));
+    }
+
     public function enqueue_styles($hook) {
-        if (!in_array($hook, ['toplevel_page_flux360-precision-delete', 'edit.php'])) {
+        if (!$this->is_plugin_screen($hook)) {
             return;
         }
 
@@ -35,7 +42,7 @@ class Assets {
     }
 
     public function enqueue_scripts($hook) {
-        if (!in_array($hook, ['toplevel_page_flux360-precision-delete', 'edit.php'])) {
+        if (!$this->is_plugin_screen($hook)) {
             return;
         }
 
@@ -75,16 +82,31 @@ class Assets {
             'languages' => $languages,
             'current_lang' => $this->get_current_admin_lang(),
             'strings'  => [
-                'translations'   => __('Translations', 'flux360-precision-delete'),
-                'trash'          => __('Trash', 'flux360-precision-delete'),
-                'delete_perm'    => __('Force Delete', 'flux360-precision-delete'),
-                'confirm_trash'  => __('Move selected items to trash?', 'flux360-precision-delete'),
-                'confirm_force'  => __('Are you sure you want to PERMANENTLY delete these items? They cannot be restored.', 'flux360-precision-delete'),
-                'min_length'     => __('Please enter at least 3 characters.', 'flux360-precision-delete'),
-                'deleting'       => __('Processing...', 'flux360-precision-delete'),
-                'error'          => __('Error', 'flux360-precision-delete'),
-                'no_results'     => __('No results found.', 'flux360-precision-delete'),
-                'redirect_target' => __('Redirect Target URL:', 'flux360-precision-delete')
+                'translations'         => __('Translations', 'flux360-precision-delete'),
+                'trash'                => __('Trash', 'flux360-precision-delete'),
+                'delete_perm'          => __('Force Delete', 'flux360-precision-delete'),
+                'confirm_trash'        => __('Move selected items to trash?', 'flux360-precision-delete'),
+                'confirm_force'        => __('Are you sure you want to PERMANENTLY delete these items? They cannot be restored.', 'flux360-precision-delete'),
+                'confirm_force_single' => __('Permanently delete this item? This cannot be undone.', 'flux360-precision-delete'),
+                'confirm_force_bulk'   => __('Permanently delete all selected items? This cannot be undone.', 'flux360-precision-delete'),
+                'min_length'           => __('Please enter at least 3 characters.', 'flux360-precision-delete'),
+                'deleting'             => __('Processing...', 'flux360-precision-delete'),
+                'processing_batch'     => __('Processing batch', 'flux360-precision-delete'),
+                'completed'            => __('Completed.', 'flux360-precision-delete'),
+                'error'                => __('Error', 'flux360-precision-delete'),
+                'action_failed'        => __('Action failed.', 'flux360-precision-delete'),
+                'request_failed'       => __('Request failed. Please check your connection and try again.', 'flux360-precision-delete'),
+                'no_items_selected'    => __('No items selected.', 'flux360-precision-delete'),
+                'no_results'           => __('No results found.', 'flux360-precision-delete'),
+                'loading'              => __('Loading items...', 'flux360-precision-delete'),
+                'redirect_target'      => __('Redirect Target URL:', 'flux360-precision-delete'),
+                'apply_redirect'       => __('Apply Redirect?', 'flux360-precision-delete'),
+                'currently'            => __('Currently:', 'flux360-precision-delete'),
+                'found_items'          => __('item(s) matched.', 'flux360-precision-delete'),
+                'redirect_saved'       => __('301 Redirect saved.', 'flux360-precision-delete'),
+                'confirm_del_redirect' => __('Delete selected 301 redirect(s)?', 'flux360-precision-delete'),
+                'enter_urls'           => __('Please enter both Source URL and Target URL.', 'flux360-precision-delete'),
+                'select_post_type'     => __('Please select at least one content type.', 'flux360-precision-delete'),
             ]
         ]);
     }

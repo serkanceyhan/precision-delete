@@ -44,19 +44,21 @@ class Settings {
         
         $roles = $this->get_dynamic_roles();
         
-        echo "<fieldset>";
+        echo '<fieldset class="fsdm-role-list">';
         foreach ($roles as $capability => $label) {
-            $checked = in_array($capability, $options) ? 'checked' : '';
-            // Make administrator checkbox readonly to prevent them from locking themselves out
-            $disabled = ($capability === 'manage_options') ? 'onclick="return false;"' : '';
-            
-            echo "<label style='display:block; margin-bottom: 5px;'>";
-            // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
-            echo "<input type='checkbox' name='{$this->option_name}[]' value='" . esc_attr($capability) . "' {$checked} {$disabled} /> ";
-            echo esc_html($label);
-            echo "</label>";
+            $is_admin_cap = ($capability === 'manage_options');
+            $checked = ($is_admin_cap || in_array($capability, $options, true)) ? 'checked="checked"' : '';
+            $disabled = $is_admin_cap ? 'disabled="disabled"' : '';
+
+            echo '<label class="fsdm-role-item">';
+            if ($is_admin_cap) {
+                echo '<input type="hidden" name="' . esc_attr($this->option_name) . '[]" value="manage_options" />';
+            }
+            echo '<input type="checkbox" name="' . esc_attr($this->option_name) . '[]" value="' . esc_attr($capability) . '" ' . $checked . ' ' . $disabled . ' /> '; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+            echo '<span>' . esc_html($label) . '</span>';
+            echo '</label>';
         }
-        echo "</fieldset>";
+        echo '</fieldset>';
         echo '<p class="description">' . esc_html__('Select one or more roles. Users having ANY of the selected roles will be able to use the plugin. Warning: Allowing lower roles to perform bulk deletions can be dangerous.', 'flux360-precision-delete') . '</p>';
     }
 
@@ -122,15 +124,25 @@ class Settings {
         }
 
         ?>
-        <div class="wrap">
-            <h1><?php echo esc_html(get_admin_page_title()); ?></h1>
-            <form action="options.php" method="post">
-                <?php
-                settings_fields('fsdm_settings_group');
-                do_settings_sections('fsdm_settings_page');
-                submit_button();
-                ?>
-            </form>
+        <div class="wrap fsdm-wrap">
+            <?php
+            Menu::render_page_header(
+                'flux360-precision-delete-settings',
+                __('Precision Delete Settings', 'flux360-precision-delete'),
+                __('Configure which WordPress user roles can access Precision Delete bulk tools and 301 Redirect management.', 'flux360-precision-delete')
+            );
+            ?>
+            <div class="fsdm-card">
+                <div class="fsdm-card-body">
+                    <form action="options.php" method="post">
+                        <?php
+                        settings_fields('fsdm_settings_group');
+                        do_settings_sections('fsdm_settings_page');
+                        submit_button();
+                        ?>
+                    </form>
+                </div>
+            </div>
         </div>
         <?php
     }

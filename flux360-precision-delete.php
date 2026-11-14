@@ -1,9 +1,9 @@
 <?php
 /**
- * Plugin Name:       flux360 Precision Delete
+ * Plugin Name:       Precision Delete – Bulk Delete & 301 Redirects by flux360
  * Plugin URI:        https://flux360.net/en/wordpress-precision-delete-by-flux360/
- * Description:       Bulk delete products, posts, and media with auto-redirects and multilingual sync.
- * Version:           3.0.2
+ * Description:       SEO-safe bulk delete for WooCommerce products, posts, CPTs, and media with automatic 301 redirects, unused media cleanup, and WPML/Polylang sync.
+ * Version:           3.1.0
  * Author:            flux360
  * Author URI:        https://flux360.net/
  * Text Domain:       flux360-precision-delete
@@ -21,7 +21,7 @@ if (!defined('ABSPATH')) {
 
 // Define plugin constants (with safety checks)
 if (!defined('FSDM_VERSION')) {
-    define('FSDM_VERSION', '3.0.2');
+    define('FSDM_VERSION', '3.1.0');
 }
 if (!defined('FSDM_PATH')) {
     define('FSDM_PATH', plugin_dir_path(__FILE__));
@@ -67,6 +67,7 @@ spl_autoload_register(function ($class) {
  * Force load core files to bypass potential autoloader path issues.
  */
 $fsdm_base = plugin_dir_path(__FILE__);
+require_once $fsdm_base . 'src/Database/Query.php';
 require_once $fsdm_base . 'src/Core/Plugin.php';
 require_once $fsdm_base . 'src/Core/Activator.php';
 require_once $fsdm_base . 'src/Core/Deactivator.php';
@@ -77,12 +78,10 @@ require_once $fsdm_base . 'src/Admin/Ajax.php';
 require_once $fsdm_base . 'src/Admin/CartUI.php';
 require_once $fsdm_base . 'src/Admin/Settings.php';
 require_once $fsdm_base . 'src/Admin/TrashPage.php';
+require_once $fsdm_base . 'src/Admin/RedirectsPage.php';
 require_once $fsdm_base . 'src/Frontend/Integration.php';
 require_once $fsdm_base . 'src/Frontend/Redirects.php';
 
-/**
- * The code that runs during plugin activation.
- */
 /**
  * The code that runs during plugin activation.
  */
@@ -104,15 +103,6 @@ register_deactivation_hook(__FILE__, 'fsdm_deactivate');
  * Begins execution of the plugin.
  */
 function fsdm_run() {
-    // Debug: Ensure Core/Plugin.php exists
-    $plugin_file = plugin_dir_path(__FILE__) . 'src/Core/Plugin.php';
-    if (!file_exists($plugin_file)) {
-        // Fallback or error
-
-        // Force require to trigger detailed error
-        require_once $plugin_file;
-    }
-    
     $plugin = new SmartDeleteManager\Core\Plugin();
     $plugin->run();
 }

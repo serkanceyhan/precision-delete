@@ -53,7 +53,6 @@ class CartUI {
             return $actions;
         }
 
-        $nonce = wp_create_nonce('fsdm_cart_nonce_' . $post->ID);
         // We'll output a link that admin.js intercepts (prevent default) and stores the ID
         $link = sprintf(
             '<a href="#" class="fsdm-add-to-cart-row" data-id="%d" data-title="%s" style="color: #b32d2e;">%s</a>',
@@ -88,25 +87,36 @@ class CartUI {
         </div>
 
         <script>
-            // Read URL for bulk action adds
-            const urlParams = new URLSearchParams(window.location.search);
-            const addIds = urlParams.get('fsdm_cart_add');
-            
-            if (addIds) {
-                // Remove param from URL
-                let newUrl = window.location.href.split('&fsdm_cart_add=')[0].split('?fsdm_cart_add=')[0];
-                window.history.replaceState({}, document.title, newUrl);
-                
-                // Add to Local Storage
-                let cart = JSON.parse(localStorage.getItem('fsdm_cart') || '[]');
-                let newIds = addIds.split(',').map(id => parseInt(id, 10));
-                
-                newIds.forEach(id => {
-                    if (!cart.includes(id)) cart.push(id);
-                });
-                
-                localStorage.setItem('fsdm_cart', JSON.stringify(cart));
-            }
+            (function() {
+                const urlParams = new URLSearchParams(window.location.search);
+                const addIds = urlParams.get('fsdm_cart_add');
+
+                if (addIds) {
+                    urlParams.delete('fsdm_cart_add');
+                    const query = urlParams.toString();
+                    const cleanUrl = window.location.pathname + (query ? '?' + query : '') + window.location.hash;
+                    window.history.replaceState({}, document.title, cleanUrl);
+
+                    let cart = [];
+                    try {
+                        cart = JSON.parse(localStorage.getItem('fsdm_cart') || '[]');
+                        if (!Array.isArray(cart)) cart = [];
+                    } catch (e) {
+                        cart = [];
+                    }
+
+                    const newIds = addIds
+                        .split(',')
+                        .map(id => parseInt(id, 10))
+                        .filter(id => Number.isInteger(id) && id > 0);
+
+                    newIds.forEach(id => {
+                        if (!cart.includes(id)) cart.push(id);
+                    });
+
+                    localStorage.setItem('fsdm_cart', JSON.stringify(cart));
+                }
+            })();
         </script>
         <?php
     }

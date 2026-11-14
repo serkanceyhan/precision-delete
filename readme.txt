@@ -1,102 +1,114 @@
-=== flux360 Precision Delete ===
+=== Precision Delete – Bulk Delete & 301 Redirects by flux360 ===
 Contributors: flux360, serkanceyhan
-Tags: bulk delete, woocommerce, seo, redirect, cleanup
+Tags: bulk delete, woocommerce, 301 redirect, wpml, cleanup
 Requires at least: 5.8
 Tested up to: 6.9
-Stable tag: 3.0.2
+Stable tag: 3.1.0
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
-SEO-safe bulk delete tool for WordPress. Safely remove thousands of products, posts, and media with auto 301 redirects and multilingual sync.
+Bulk delete WooCommerce products, posts, CPTs, and media without breaking SEO. Automatic 301 redirects to categories, WPML/Polylang sync, and safe unused media cleanup.
 
 == Description ==
 
-**flux360 Precision Delete** is a professional cleanup solution designed for high-volume WooCommerce stores and content-heavy websites. It allows you to search, filter, and bulk delete thousands of items (Products, Posts, Pages, Media) safely, without overwhelming your server or breaking your SEO.
+**Precision Delete – Bulk Delete & 301 Redirects** helps WooCommerce stores, SEO specialists, and WordPress site managers retire discontinued products or old content safely without creating 404 errors.
 
-Most plugins just delete; we protect your rankings while cleaning up.
+Most bulk delete plugins only remove database records and leave behind broken URLs. Precision Delete removes items in safe AJAX batches, creates automatic **301 redirects** to the parent category (or any custom URL), syncs deletions across **WPML / Polylang** translations, and optionally cleans up **unused product/featured images**.
+
+**100% Free & Open Source:** No artificial item limits, no row caps, and no hidden paywalls.
 
 ### Key Features
 
-* **Smart Bulk Delete (AJAX):** High-performance deletion process that runs in batches to prevent server timeouts (504 errors), even with 10,000+ items.
-* **Auto 301 Redirects:** Automatically redirect deleted URLs to your homepage or a custom URL. Prevent 404 errors and preserve your SEO ranking.
-* **Multilingual Sync (WPML & Polylang):** Deleting a product? The plugin automatically detects and offers to remove its translations, keeping your database clean across all languages.
-* **Precision Filters:** Filter content by Title, Date Range, Post Type, SKU, or Status (Draft, Private, Trash).
-* **WooCommerce Optimized:** Full support for WooCommerce Products, allowing you to clean up old stock or discontinued items in seconds.
-* **Media Cleanup:** Automatically remove featured images and attachments associated with deleted posts to save disk space.
-* **History & Logs:** Keep a clear record of every deleted item and its redirection path.
+* **Bulk Delete by SKU or Title List:** Paste hundreds of SKUs or product/post titles (one per line) and match using Exact, Contains, or Starts With logic.
+* **Automatic 301 Redirects:** Automatically redirects deleted product or post URLs to their primary category (`product_cat` or `category`) or a custom URL you edit inline before deleting.
+* **Built-in 301 Redirect Manager:** Search, add, edit, delete, and export (CSV) all active 301 redirects from one dedicated screen.
+* **Multilingual Sync (WPML & Polylang):** Automatically detects linked translations, groups them cleanly without duplicates, and lets you choose which language versions to remove together.
+* **Precision Filters & Custom Post Types:** Filter by Post Type (Products, Posts, Pages, public CPTs, Media Library), Post Status (Published, Draft, Private, Pending, Scheduled), and Date Range.
+* **Safe Unused Media Cleanup:** Optionally delete featured images and WooCommerce gallery images during permanent deletion — only after verifying they are not used by any other post or product.
+* **Chunked AJAX Batching:** Processes large selections in sequential batches with a live progress bar to prevent `max_input_vars` truncation and 504 gateway timeouts.
+* **Floating Delete Cart (WP List Integration):** Stage products or posts directly from standard WordPress/WooCommerce list tables via Row Actions or Bulk Actions, and process them with 301 redirects from anywhere in the list view.
+* **Centralized Trash Manager:** Review trashed items, bulk restore them (automatically removing their temporary 301 redirects), or permanently force-delete them.
+* **Quick Delete Button:** Authorized users can trash or permanently delete with a 301 redirect directly from the single product frontend or post edit sidebar.
+* **Dynamic Role Access Control:** Grant plugin access to Shop Managers or custom roles while keeping Settings restricted to Administrators.
 
-### Why flux360 Precision Delete?
+### Why Precision Delete?
 
-Unlike standard cleanup tools, we focus on **Safety** and **SEO Integrity**.
-1.  **Safety First:** A clear two-step confirmation (Search -> Review -> Delete) ensures no accidental data loss.
-2.  **SEO Continuity:** We handle the "aftermath" of deletion by managing redirects instantly.
-3.  **No Server Stress:** Optimized for shared hosting and large databases using smart AJAX batching.
+1. **SEO Continuity First:** Every deletion can automatically generate a 301 redirect to preserve backlinks and organic traffic.
+2. **Built for WooCommerce Scale:** Search by SKU, prioritize `product_cat` redirects, and process large batches reliably.
+3. **Zero Accidental Media Loss:** Unused attachment cleanup checks featured images, WooCommerce product galleries, and post content references before removing any file.
 
 == Installation ==
 
 1. Upload the `flux360-precision-delete` folder to the `/wp-content/plugins/` directory.
-2. Activate the plugin through the 'Plugins' menu in WordPress.
-3. A new menu item **"Precision Delete"** will appear in your main admin sidebar (with a trash icon). Click on it to access the dashboard.
+2. Activate the plugin through the **Plugins** menu in WordPress.
+3. Open **Precision Delete** from the WordPress admin sidebar to search, stage, delete, and manage 301 redirects or trashed items.
 
 == Usage ==
 
-**Step 1: Search for Items**
-Use the dashboard to find the content you want to delete.
+**Step 1: Search & Filter Content**
 
-1.  **Match Logic:** Choose how strictly you want to match your keywords:
-    *   *Exact Match:* Only matches items with the exact title.
-    *   *Contains (Partial):* Matches items containing the keyword.
-    *   *Starts With:* Matches items beginning with the keyword.
-2.  **Search In:**
-    *   *Auto:* Searches all supported content types.
-    *   *SKU / Name:* Restrict search to specific fields (useful for products).
-3.  **Language (Optional):** If you use WPML or Polylang, select a specific language to filter results.
-4.  **Include Media:** Check this if you also want to search for Media Library items.
-5.  **Enter Keywords:** Type your search terms in the text area (one keyword per line). **Do not use commas** to separate terms.
-6.  Click **"Start Smart Search"**.
+1. Open **Precision Delete** in your admin menu.
+2. Choose **Match Logic** (`Exact Match`, `Contains`, or `Starts With`) and **Search In** (`Auto`, `SKU Only`, or `Name Only`).
+3. Select the **Content Types** (Products, Posts, Pages, Custom Post Types, or Media Library), **Status**, **Date Range**, and **Language** (if WPML or Polylang is active).
+4. Paste your SKUs or titles in the text area (one per line) and click **Start Smart Search**.
 
-**Step 2: Review Results & Translations**
-The plugin displays found items with intelligent options.
+**Step 2: Review Matches, Translations & 301 Targets**
 
-1.  **Review Items:** check the list of found items.
-2.  **Automatic Redirects:** The plugin automatically suggests a redirect target (usually the item's **Parent Category**). This ensures users landing on the deleted URL are guided to a relevant page instead of a 404 error.
-    *   *Toggle Redirect:* Uncheck the box in the "301" column if you strictly want a 404 for a specific item.
-3.  **Multilingual Sync:** If an item has translations, they will appear nested below the main item.
-    *   They are selected by default. Uncheck any translation you wish to keep while deleting the main item.
-4.  Click **"Add to Cart"** (or "Add All to Cart") to stage them for deletion.
+1. Review the matched rows and any nested **Translations**.
+2. Each row pre-fills a recommended **301 Redirect Target** (typically the item's primary `product_cat` or `category`). You can edit any URL inline or uncheck the **301** column to skip redirecting that item.
+3. Optionally enable **Also permanently delete unused featured & gallery images** if you are performing a Permanent Delete.
+4. Click **Move Selected to Trash** or **Permanently Delete Selected** (or use individual row buttons).
 
-**Step 3: Process Deletion**
-Finalize the cleanup.
+**Step 3: Use the Floating Delete Cart (Optional)**
 
-1.  Review your **"Cart"** on the right side of the screen.
-2.  Click **"MOVE TO TRASH & REDIRECT"**.
-3.  Confirm the action. The items will be deleted (moved to trash or permanently deleted based on WordPress settings) and the 301 redirects will be created instantly.
+1. From standard **Products**, **Posts**, or **Pages** admin screens, click **Precision Delete (Cart)** on a row or select multiple items and choose **Precision Delete (Add to Cart)** from Bulk Actions.
+2. Open the floating **Delete Cart** in the bottom-right corner, review/edit redirect URLs and translations, and click **Trash** or **Force Delete**.
 
-**Step 4: History**
-*   The "History" table at the bottom shows recently deleted items and their active redirect targets.
+**Step 4: Manage 301 Redirects & Trash**
 
+* Open **Precision Delete -> 301 Redirects** to search, add, edit, delete, or export active 301 rules to CSV.
+* Open **Precision Delete -> Trash Manager** to bulk restore trashed items (which automatically clears their 301 redirect) or permanently delete them.
 
 == Frequently Asked Questions ==
 
-= Is it safe for large databases? =
-Yes. Our AJAX batching technology ensures that even with 50,000+ products, your server remains stable.
+= Is it safe for large WooCommerce catalogs? =
+Yes. Search results use parameterized queries with caching, and bulk deletions run sequentially in small AJAX chunks with a progress bar to avoid server timeouts and PHP `max_input_vars` limits.
 
 = Does it support Custom Post Types? =
-Absolutely. It works with all public CPTs, including Portfolios, Testimonials, and more.
+Yes. All public Custom Post Types are automatically listed in the Content Types filter on the dashboard.
 
-= Can I restore deleted items? =
-If you choose "Move to Trash," you can restore them via the standard WordPress Trash. If you choose "Permanent Delete," it's gone—but your 301 redirects will keep your SEO safe.
+= Will deleting a product delete images shared by other products? =
+No. When the unused media cleanup option is enabled during permanent deletion, the plugin checks whether each featured or gallery image is still referenced as a featured image, in another product's gallery, or inside post content before deleting it.
+
+= What happens if I restore an item from the Trash Manager? =
+When you restore an item via the Trash Manager, the plugin automatically removes its active 301 redirect from the redirect map so the restored page becomes accessible immediately.
+
+= Does it work with both WPML and Polylang? =
+Yes. Both WPML and Polylang are supported across Smart Search, translation deduplication, and the Floating Delete Cart.
 
 == Screenshots ==
 
-1. Configure dynamic access control so Shop Managers can use the plugin.
-2. The detailed History Log showing redirected URLs and deletion stats.
-3. The intuitive dashboard with advanced filtering options and inline redirect management.
-4. Floating Precision Delete Cart widget seamlessly integrated into WordPress post and product lists.
-5. The centralized Trash Manager dashboard for bulk restore and force delete operations.
+1. Smart Search dashboard with SKU/title matching, language selector, content type, status, and date filters.
+2. Matched products with thumbnails, SKU badges, Polylang/WPML translations, editable 301 targets, and Recent History log.
+3. 301 Redirect Manager for searching, adding, editing, deleting, and exporting active redirect rules.
+4. Centralized Trash Manager for filtering, bulk restoring, or permanently force-deleting trashed content.
+5. Role-based Access Control settings for safely enabling Shop Managers or custom roles.
+6. Floating Delete Cart widget directly inside WooCommerce Products and WordPress list tables.
 
 == Changelog ==
+
+= 3.1.0 =
+* Feature: Added dedicated **301 Redirect Manager** page with search, manual rule creation, inline target editing, bulk deletion, and CSV export.
+* Feature: Implemented **Safe Unused Media Cleanup** during permanent deletion (checks featured images, WooCommerce product galleries, and post content before deleting attachments).
+* Feature: Added **Content Type** (including public CPTs), **Post Status**, and **Date Range** filters plus functional **Media Library** search inclusion.
+* Performance: Added sequential **AJAX chunking** with a live progress bar for bulk delete and Trash Manager actions to prevent `max_input_vars` truncation and 504 timeouts.
+* Performance: Set redirect map and history options to `autoload = false` and added automatic cache invalidation across search and Trash Manager after mutations.
+* Fix: Fixed 301 redirect matching when URLs contain query parameters (e.g., `utm_source`, `fbclid`) or URL-encoded characters, and added automatic redirect cleanup on item restore.
+* Fix: Added WPML support and translation selection to the Floating Delete Cart, fixed translation group deduplication in search results, and preserved existing URL query parameters when adding bulk items to the cart.
+* Fix: Fixed Quick Delete modal context handling in the backend post editor, loading states, and error handling.
+* Security: Added HTML escaping in admin JavaScript to prevent DOM XSS, added per-post `delete_post` capability checks across all delete/restore actions, and fixed custom role capability resolution.
+* UI: Fixed layout grid spacing and Recent History container markup on the main dashboard.
 
 = 3.0.2 =
 * Hotfix: Pushed missing files `CartUI.php`, `Settings.php`, and `TrashPage.php` to the WordPress repository that were previously missing from the SVN commit.
@@ -107,10 +119,9 @@ If you choose "Move to Trash," you can restore them via the standard WordPress T
 = 3.0.0 =
 * Major Feature: Added floating Precision Delete Cart widget to standard WP post and product lists.
 * Major Feature: Added centralized Trash Manager dashboard for bulk restore and force delete.
-* Enhancement: Redesigned the UX to prevent backend dashboard redirects when deleting items. 
+* Enhancement: Redesigned the UX to prevent backend dashboard redirects when deleting items.
 * Enhancement: WooCommerce product category resolution now actively defaults to the primary `product_cat` instead of simple `category`.
 * Enhancement: Added "Permanent Delete (Skip Trash)" options across the board.
-* Enhancement: Added "Delete All" fast-action to search results.
 * Security: Elevated codebase to stricter PHPCS standards, replacing standard redirects with safe redirects and adding caching wrappers to direct DB queries.
 
 = 2.1.2 =

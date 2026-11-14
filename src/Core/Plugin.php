@@ -21,7 +21,7 @@ class Plugin {
 
     public function __construct() {
         $this->plugin_name = 'flux360-precision-delete';
-        $this->version = '2.1.0';
+        $this->version = defined('FSDM_VERSION') ? FSDM_VERSION : '3.0.2';
         
         $this->load_dependencies();
         $this->define_admin_hooks();
@@ -44,13 +44,15 @@ class Plugin {
         add_action('admin_enqueue_scripts', [$plugin_assets, 'enqueue_styles']);
         add_action('admin_enqueue_scripts', [$plugin_assets, 'enqueue_scripts']);
 
-        // AJAX - action names must match JS (sdm_match_items, sdm_process_delete)
+        // AJAX - action names must match JS
         $plugin_ajax = new Ajax();
         add_action('wp_ajax_fsdm_match_items', [$plugin_ajax, 'handle_match']);
         add_action('wp_ajax_fsdm_process_delete', [$plugin_ajax, 'process_delete']);
         add_action('wp_ajax_fsdm_restore_item', [$plugin_ajax, 'restore_item']);
         add_action('wp_ajax_fsdm_force_delete_item', [$plugin_ajax, 'force_delete_item']);
         add_action('wp_ajax_fsdm_get_items_by_id', [$plugin_ajax, 'get_items_by_id']);
+        add_action('wp_ajax_fsdm_save_redirect', [$plugin_ajax, 'save_redirect']);
+        add_action('wp_ajax_fsdm_delete_redirects', [$plugin_ajax, 'delete_redirects']);
 
         $cart_ui = new CartUI();
         add_action('admin_init', [$cart_ui, 'init']);
@@ -72,13 +74,21 @@ class Plugin {
             return $allcaps;
         }
 
+        // Administrators always retain access.
+        if (!empty($allcaps['manage_options'])) {
+            $allcaps['fsdm_use_plugin'] = true;
+            return $allcaps;
+        }
+
         $allowed_caps = get_option('fsdm_access_capability', ['manage_options']);
         if (!is_array($allowed_caps)) {
             $allowed_caps = [$allowed_caps];
         }
 
+        $user_roles = ($user instanceof \WP_User && is_array($user->roles)) ? $user->roles : [];
+
         foreach ($allowed_caps as $cap) {
-            if (!empty($allcaps[$cap])) {
+            if (!empty($allcaps[$cap]) || in_array($cap, $user_roles, true)) {
                 $allcaps['fsdm_use_plugin'] = true;
                 break;
             }

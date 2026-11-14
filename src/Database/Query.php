@@ -9,77 +9,233 @@ if (!defined('ABSPATH')) {
 class Query {
 
     /**
+     * Get current cache salt so search caches can be invalidated cleanly across object cache backends.
+     *
+     * @return string
+     */
+    private static function get_cache_salt() {
+        $cache_group = 'smart_delete_manager';
+        $salt = wp_cache_get('fsdm_search_salt', $cache_group);
+        if (false === $salt) {
+            $salt = (string) time();
+            wp_cache_set('fsdm_search_salt', $salt, $cache_group, 3600);
+        }
+        return $salt;
+    }
+
+    /**
+     * Invalidate all search and trash list caches after content mutations.
+     *
+     * @return void
+     */
+    public static function invalidate_cache() {
+        $new_salt = (string) microtime(true);
+        wp_cache_set('fsdm_search_salt', $new_salt, 'smart_delete_manager', 3600);
+        wp_cache_delete('fsdm_trash_list', 'fsdm_admin');
+    }
+
+    /**
      * Search for posts based on criteria.
      *
-     * @param string $term Search term
-     * @param string $mode 'name', 'sku', or 'auto'
-     * @param string $match_type 'exact' or 'starts' (or 'contains' implicit)
-     * @param array $post_types List of post types
-     * @param int $limit Max results
-     * @return array List of matched Post IDs
+     * @param string $term Search term.
+     * @param string $mode 'name', 'sku', or 'auto'.
+     * @param string $match_type 'exact', 'starts', or 'contains'.
+     * @param array  $post_types List of post types.
+     * @param int    $limit Max results.
+     * @param array  $filters Optional filters: ['status' => string, 'date_from' => 'Y-m-d', 'date_to' => 'Y-m-d'].
+     * @return array List of matched Post IDs.
      */
-    public function search($term, $mode, $match_type, $post_types, $limit = 500) {
+    public function search($term, $mode, $match_type, $post_types, $limit = 500, $filters = []) {
         global $wpdb;
+
+        $post_types = array_values(array_filter(array_map('sanitize_key', (array) $post_types)));
+        if (empty($post_types) || '' === trim((string) $term)) {
+            return [];
+        }
+
+        $limit = max(1, min(1000, intval($limit)));
+        $status = isset($filters['status']) ? sanitize_key($filters['status']) : '';
+        $date_from = isset($filters['date_from']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $filters['date_from']) ? $filters['date_from'] : '';
+        $date_to = isset($filters['date_to']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $filters['date_to']) ? $filters['date_to'] : '';
 
         $matched_ids = [];
 
-        // Cache Key Generation
-        $cache_key = 'fsdm_search_' . md5($term . $mode . $match_type . serialize($post_types) . $limit);
+        // Cache Key Generation (with invalidation salt)
+        $cache_salt = self::get_cache_salt();
+        $cache_key = 'fsdm_search_' . md5(
+            $cache_salt . '|' . $term . '|' . $mode . '|' . $match_type . '|' .
+            wp_json_encode($post_types) . '|' . $limit . '|' . $status . '|' . $date_from . '|' . $date_to
+        );
         $cache_group = 'smart_delete_manager';
         $cached_results = wp_cache_get($cache_key, $cache_group);
 
-        if (false !== $cached_results) {
+        if (false !== $cached_results && is_array($cached_results)) {
             return $cached_results;
         }
 
-        // SKU Search
+        $type_placeholders = implode(',', array_fill(0, count($post_types), '%s'));
+
+        // Build optional status and date clauses (parameterized)
+        $extra_where_p = '';
+        $extra_args = [];
+
+        if (!empty($status) && 'any' !== $status) {
+            $extra_where_p .= ' AND p.post_status = %s';
+            $extra_args[] = $status;
+        } else {
+            $extra_where_p .= " AND p.post_status NOT IN ('trash', 'auto-draft')";
+        }
+
+        if (!empty($date_from)) {
+            $extra_where_p .= ' AND p.post_date >= %s';
+            $extra_args[] = $date_from . ' 00:00:00';
+        }
+
+        if (!empty($date_to)) {
+            $extra_where_p .= ' AND p.post_date <= %s';
+            $extra_args[] = $date_to . ' 23:59:59';
+        }
+
+        // SKU Search (joined with wp_posts to exclude trashed/auto-draft items and respect selected post types)
         if ($mode === 'sku' || $mode === 'auto') {
-            // phpcs:disable WordPress.DB.DirectDatabaseQuery
-            $sku_matches = $wpdb->get_col($wpdb->prepare("SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key = '_sku' AND meta_value = %s LIMIT %d", $term, $limit));
+            $sku_value = $term;
+            $sku_operator = '=';
+            if ($match_type === 'starts') {
+                $sku_operator = 'LIKE';
+                $sku_value = $wpdb->esc_like($term) . '%';
+            } elseif ($match_type === 'contains') {
+                $sku_operator = 'LIKE';
+                $sku_value = '%' . $wpdb->esc_like($term) . '%';
+            }
+
+            $sku_args = array_merge([$sku_value], $post_types, $extra_args, [$limit]);
+
+            // phpcs:disable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
+            // phpcs:disable WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber
+            $sku_sql = "SELECT DISTINCT pm.post_id
+                        FROM {$wpdb->postmeta} pm
+                        INNER JOIN {$wpdb->posts} p ON p.ID = pm.post_id
+                        WHERE pm.meta_key = '_sku'
+                          AND pm.meta_value " . ($sku_operator === '=' ? '= %s' : 'LIKE %s') . "
+                          AND p.post_type IN ($type_placeholders)
+                          {$extra_where_p}
+                        LIMIT %d";
+            $sku_matches = $wpdb->get_col($wpdb->prepare($sku_sql, $sku_args));
             // phpcs:enable
+
             if (!empty($sku_matches)) {
-                $matched_ids = array_merge($matched_ids, $sku_matches);
+                $matched_ids = array_merge($matched_ids, array_map('intval', $sku_matches));
             }
         }
 
         // Check if limit reached
         if (count($matched_ids) >= $limit) {
-            return array_slice($matched_ids, 0, $limit);
+            $final_ids = array_slice(array_values(array_unique($matched_ids)), 0, $limit);
+            wp_cache_set($cache_key, $final_ids, $cache_group, 300);
+            return $final_ids;
         }
 
-        // Name Search (if no SKU match or mode allows)
-        if (($mode === 'name' || $mode === 'auto')) {
+        // Name Search
+        if ($mode === 'name' || $mode === 'auto') {
             $remaining_limit = $limit - count($matched_ids);
-            
-            // Safe Placeholders for IN clause
-            $type_placeholders = implode(',', array_fill(0, count($post_types), '%s'));
 
-            // COMBINE SEARCH TERM ARGS
-            $args = array_merge([$match_type === 'exact' ? $term : ($match_type === 'starts' ? $wpdb->esc_like($term) . '%' : '%' . $wpdb->esc_like($term) . '%')], $post_types, [$remaining_limit]);
+            $name_term = $match_type === 'exact'
+                ? $term
+                : ($match_type === 'starts' ? $wpdb->esc_like($term) . '%' : '%' . $wpdb->esc_like($term) . '%');
+
+            $args = array_merge([$name_term], $post_types, $extra_args, [$remaining_limit]);
 
             // phpcs:disable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
             // phpcs:disable WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber
-            if ($match_type === 'exact') {
-                $name_matches = $wpdb->get_col($wpdb->prepare(
-                    "SELECT ID FROM {$wpdb->posts} WHERE post_title = %s AND post_status != 'trash' AND post_type IN ($type_placeholders) LIMIT %d", 
-                    $args
-                ));
-            } else {
-                $name_matches = $wpdb->get_col($wpdb->prepare(
-                    "SELECT ID FROM {$wpdb->posts} WHERE post_title LIKE %s AND post_status != 'trash' AND post_type IN ($type_placeholders) LIMIT %d", 
-                    $args
-                ));
-            }
+            $name_sql = "SELECT p.ID
+                         FROM {$wpdb->posts} p
+                         WHERE p.post_title " . ($match_type === 'exact' ? '= %s' : 'LIKE %s') . "
+                           AND p.post_type IN ($type_placeholders)
+                           {$extra_where_p}
+                         LIMIT %d";
+            $name_matches = $wpdb->get_col($wpdb->prepare($name_sql, $args));
             // phpcs:enable
 
             if (!empty($name_matches)) {
-                $matched_ids = array_merge($matched_ids, $name_matches);
+                $matched_ids = array_merge($matched_ids, array_map('intval', $name_matches));
             }
         }
 
-        $final_ids = array_unique($matched_ids);
+        $final_ids = array_values(array_unique($matched_ids));
         wp_cache_set($cache_key, $final_ids, $cache_group, 300); // Cache for 5 minutes
 
         return $final_ids;
+    }
+
+    /**
+     * Check whether an attachment is still referenced by any other non-trashed post.
+     *
+     * @param int   $attachment_id Attachment post ID.
+     * @param array $exclude_ids Post IDs currently being deleted in the same batch.
+     * @return bool
+     */
+    public function is_attachment_used_elsewhere($attachment_id, $exclude_ids = []) {
+        global $wpdb;
+
+        $attachment_id = intval($attachment_id);
+        if (!$attachment_id) {
+            return true;
+        }
+
+        $exclude_ids = array_values(array_filter(array_map('intval', (array) $exclude_ids)));
+        $exclude_ids[] = $attachment_id;
+        $exclude_ids = array_values(array_unique($exclude_ids));
+        $excl_placeholders = implode(',', array_fill(0, count($exclude_ids), '%d'));
+
+        // 1. Check featured image (_thumbnail_id)
+        // phpcs:disable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
+        // phpcs:disable WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber
+        $thumb_used = $wpdb->get_var($wpdb->prepare(
+            "SELECT pm.post_id
+             FROM {$wpdb->postmeta} pm
+             INNER JOIN {$wpdb->posts} p ON p.ID = pm.post_id
+             WHERE pm.meta_key = '_thumbnail_id'
+               AND pm.meta_value = %s
+               AND p.post_status != 'trash'
+               AND p.ID NOT IN ($excl_placeholders)
+             LIMIT 1",
+            array_merge([(string) $attachment_id], $exclude_ids)
+        ));
+        if ($thumb_used) {
+            return true;
+        }
+
+        // 2. Check WooCommerce product gallery (_product_image_gallery)
+        $gallery_like = '%,' . $wpdb->esc_like((string) $attachment_id) . ',%';
+        $gallery_used = $wpdb->get_var($wpdb->prepare(
+            "SELECT pm.post_id
+             FROM {$wpdb->postmeta} pm
+             INNER JOIN {$wpdb->posts} p ON p.ID = pm.post_id
+             WHERE pm.meta_key = '_product_image_gallery'
+               AND CONCAT(',', REPLACE(pm.meta_value, ' ', ''), ',') LIKE %s
+               AND p.post_status != 'trash'
+               AND p.ID NOT IN ($excl_placeholders)
+             LIMIT 1",
+            array_merge([$gallery_like], $exclude_ids)
+        ));
+        if ($gallery_used) {
+            return true;
+        }
+
+        // 3. Check inline content references (wp-image-{ID} or attachment URL basename)
+        $wp_image_marker = '%wp-image-' . $wpdb->esc_like((string) $attachment_id) . '%';
+        $content_used = $wpdb->get_var($wpdb->prepare(
+            "SELECT ID
+             FROM {$wpdb->posts}
+             WHERE post_content LIKE %s
+               AND post_status NOT IN ('trash', 'auto-draft')
+               AND post_type != 'revision'
+               AND ID NOT IN ($excl_placeholders)
+             LIMIT 1",
+            array_merge([$wp_image_marker], $exclude_ids)
+        ));
+        // phpcs:enable
+
+        return !empty($content_used);
     }
 }

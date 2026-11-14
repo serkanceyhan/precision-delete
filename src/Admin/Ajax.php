@@ -18,98 +18,127 @@ class Ajax {
         }
 
         // Processing inputs with strict unslash and validation
-        // v1.3 JS sends 'list' as a raw string with newlines
         $list_raw = isset($_POST['list']) ? wp_unslash($_POST['list']) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
         $list_string = sanitize_textarea_field($list_raw);
         $lines = array_filter(array_map('trim', explode("\n", $list_string)));
 
         $mode_raw = isset($_POST['mode']) ? wp_unslash($_POST['mode']) : 'auto'; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
         $mode = sanitize_text_field($mode_raw);
+        if (!in_array($mode, ['auto', 'sku', 'name'], true)) {
+            $mode = 'auto';
+        }
 
         $match_type_raw = isset($_POST['match_type']) ? wp_unslash($_POST['match_type']) : 'contains'; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
         $match_type = sanitize_text_field($match_type_raw);
-
-        // v1.3 doesn't send post_types, it uses product and post by default. Added page support.
-        $post_types = ['product', 'post', 'page'];
+        if (!in_array($match_type, ['exact', 'contains', 'starts'], true)) {
+            $match_type = 'contains';
+        }
 
         $lang_raw = isset($_POST['lang']) ? wp_unslash($_POST['lang']) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
         $filter_lang = sanitize_text_field($lang_raw);
-        
-        // Media inclusion (v1.3 feature)
+
+        // Post Types selection (supports CPTs, defaults to product/post/page for backward compatibility)
+        $post_types = ['product', 'post', 'page'];
+        if (isset($_POST['post_types']) && is_array($_POST['post_types'])) {
+            $raw_pts = array_map('sanitize_key', wp_unslash($_POST['post_types'])); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+            $valid_public = array_keys(get_post_types(['public' => true]));
+            $filtered_pts = array_values(array_intersect($raw_pts, $valid_public));
+            if (!empty($filtered_pts)) {
+                $post_types = $filtered_pts;
+            }
+        }
+
+        // Media inclusion
         $include_media = isset($_POST['media']) && $_POST['media'] === 'true';
+        if ($include_media && !in_array('attachment', $post_types, true)) {
+            $post_types[] = 'attachment';
+        }
+
+        // Optional status and date range filters
+        $status_raw = isset($_POST['status']) ? wp_unslash($_POST['status']) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+        $date_from_raw = isset($_POST['date_from']) ? wp_unslash($_POST['date_from']) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+        $date_to_raw = isset($_POST['date_to']) ? wp_unslash($_POST['date_to']) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+
+        $filters = [
+            'status'    => sanitize_key($status_raw),
+            'date_from' => sanitize_text_field($date_from_raw),
+            'date_to'   => sanitize_text_field($date_to_raw),
+        ];
 
         $query = new Query();
         $results = [];
-        $found_ids = []; 
+        $found_ids = [];
+        $processed_trids = [];
 
         foreach ($lines as $line) {
             $item = trim($line);
-            if (empty($item) || strlen($item) < 3) continue;
+            $item_len = function_exists('mb_strlen') ? mb_strlen($item, 'UTF-8') : strlen($item);
+            if (empty($item) || $item_len < 3) {
+                continue;
+            }
 
-            $matched_ids = $query->search($item, $mode, $match_type, $post_types, 500);
-            
+            $matched_ids = $query->search($item, $mode, $match_type, $post_types, 500, $filters);
+
             foreach ($matched_ids as $id) {
-                 // Prevent duplicates in this batch
-                if (in_array($id, $found_ids)) continue;
+                $id = intval($id);
+                if (!$id || in_array($id, $found_ids, true)) {
+                    continue;
+                }
+
+                $post_type = get_post_type($id);
+                if (!$post_type) {
+                    continue;
+                }
 
                 // Language Filter
-                // Note: Logic copied from original functional code
                 if (!empty($filter_lang)) {
                     $item_lang = '';
                     if (defined('ICL_SITEPRESS_VERSION')) {
-                        $item_lang = apply_filters('wpml_element_language_code', NULL, ['element_id' => $id, 'element_type' => 'post_' . get_post_type($id)]); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
+                        $item_lang = apply_filters('wpml_element_language_code', null, ['element_id' => $id, 'element_type' => 'post_' . $post_type]); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
                     } elseif (function_exists('pll_get_post_language')) {
                         $item_lang = pll_get_post_language($id);
                     }
-                    if ($item_lang && $item_lang !== $filter_lang) continue;
+                    if ($item_lang && $item_lang !== $filter_lang) {
+                        continue;
+                    }
                 }
 
-                // Deduplicate Translations
-                $trid = null;
-                // Note: Keeping logic simple for now, can be extracted to I18n helper later
-                if (defined('ICL_SITEPRESS_VERSION')) {
-                    $trid = apply_filters('wpml_element_trid', NULL, $id, 'post_' . get_post_type($id)); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
-                } elseif (function_exists('pll_get_post_translations')) {
-                    $tr_ids = pll_get_post_translations($id);
-                    if (!empty($tr_ids)) { sort($tr_ids); $trid = implode('-', $tr_ids); }
+                // Deduplicate translation groups across results
+                $trid = $this->get_translation_group_id($id, $post_type);
+                if (null !== $trid) {
+                    if (in_array($trid, $processed_trids, true)) {
+                        continue;
+                    }
+                    $processed_trids[] = $trid;
                 }
 
-                // We need to track processed TRIDs per session or batch logic?
-                // Original logic used $processed_trids local to the loop of hits.
-                // Assuming we want to show only one rep per translation group for *THIS* search term?
-                // Actually the original logic tracked it per search term loop. 
-                // Wait, original logic: $processed_trids was outside the foreach($matched_ids). 
-                // So for a single search term 'Red', if we find 'Red EN' and 'Red TR', we only show one if they are linked.
-                // Yes. I will implement simplified check here.
-                
                 $found_ids[] = $id;
 
-                $taxonomy = (get_post_type($id) === 'product') ? 'product_cat' : 'category';
-                $terms = get_the_terms($id, $taxonomy);
-                $target_name = __('Homepage', 'flux360-precision-delete'); 
-                $target_url = get_home_url();
-
-                if ($terms && !is_wp_error($terms)) {
-                    $primary_term = $terms[0]; 
-                    $target_name = $primary_term->name; 
-                    $target_url = get_term_link($primary_term);
+                $redirect_info = $this->resolve_default_redirect($id, $post_type);
+                $translations  = $this->get_post_translations($id);
+                foreach ($translations as $tr) {
+                    $found_ids[] = intval($tr['id']);
                 }
 
+                $thumb = ($post_type === 'attachment')
+                    ? wp_get_attachment_image_url($id, [40, 40])
+                    : get_the_post_thumbnail_url($id, [40, 40]);
+
                 $results[] = [
-                    'id' => $id, 
-                    'input' => esc_html($item), 
-                    'title' => get_the_title($id),
-                    'type' => get_post_type($id), 
-                    'permalink' => get_permalink($id),
-                    'thumb' => get_the_post_thumbnail_url($id, [40, 40]) ?: FSDM_URL . 'assets/images/placeholder.png',
-                    'target_name' => $target_name, 
-                    'target_url' => $target_url,
-                    'sku' => get_post_meta($id, '_sku', true) ?: '-',
-                    'translations' => $this->get_post_translations($id)
+                    'id'           => $id,
+                    'input'        => $item,
+                    'title'        => get_the_title($id),
+                    'type'         => $post_type,
+                    'permalink'    => get_permalink($id),
+                    'thumb'        => $thumb ? $thumb : '',
+                    'target_name'  => $redirect_info['name'],
+                    'target_url'   => $redirect_info['url'],
+                    'sku'          => get_post_meta($id, '_sku', true) ?: '-',
+                    'translations' => $translations,
                 ];
             }
         }
-        
+
         wp_send_json_success($results);
     }
 
@@ -120,54 +149,167 @@ class Ajax {
             wp_send_json_error(__('Unauthorized', 'flux360-precision-delete'));
         }
 
-        // SECURITY: Recursive Sanitization using v2.0 pattern
         $raw_items = [];
         if (isset($_POST['items'])) {
             $raw_items = wp_unslash($_POST['items']); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
         }
-        
+
+        if (!is_array($raw_items)) {
+            wp_send_json_error(__('Invalid items payload.', 'flux360-precision-delete'));
+        }
+
         $items = $this->sanitize_array_recursive($raw_items);
-        
         $force_delete = isset($_POST['force_delete']) && $_POST['force_delete'] === 'true';
+        $delete_attached_media = isset($_POST['delete_attached_media']) && $_POST['delete_attached_media'] === 'true';
 
         $redirect_map = get_option('fsdm_redirect_map', []);
-        $history = get_option('fsdm_delete_history', []);
-        
-        foreach ($items as $item) {
-            $post_id = intval($item['id']);
-            $permalink = get_permalink($post_id);
+        if (!is_array($redirect_map)) {
+            $redirect_map = [];
+        }
 
-            // Loop protection: Do not allow redirecting to itself
-            if (isset($item['redirect']) && $item['redirect'] === 'true' && isset($item['target_url']) && !empty($item['target_url'])) { 
-                $candidate_url = esc_url_raw($item['target_url']);
-                if ($candidate_url !== $permalink && rtrim($candidate_url, '/') !== rtrim($permalink, '/')) {
-                    $redirect_map[$permalink] = $candidate_url; 
+        $history = get_option('fsdm_delete_history', []);
+        if (!is_array($history)) {
+            $history = [];
+        }
+
+        $query = new Query();
+        $processed = 0;
+        $skipped   = 0;
+        $deleted_media = 0;
+        $errors    = [];
+        $redirect_to = '';
+        $candidate_media_ids = [];
+        $deleted_post_ids = [];
+
+        foreach ($items as $item) {
+            if (!is_array($item) || empty($item['id'])) {
+                continue;
+            }
+
+            $post_id = intval($item['id']);
+            $post = get_post($post_id);
+            if (!$post) {
+                $skipped++;
+                continue;
+            }
+
+            // Per-post authorization check
+            if (!current_user_can('delete_post', $post_id)) {
+                $skipped++;
+                $errors[] = sprintf(
+                    /* translators: %s: post title */
+                    __('Permission denied for: %s', 'flux360-precision-delete'),
+                    get_the_title($post_id)
+                );
+                continue;
+            }
+
+            $post_type = $post->post_type;
+
+            // WordPress permanently deletes attachments when wp_trash_post() is called without MEDIA_TRASH
+            if ($post_type === 'attachment' && !$force_delete && (!defined('MEDIA_TRASH') || !MEDIA_TRASH)) {
+                $skipped++;
+                $errors[] = sprintf(
+                    /* translators: %s: attachment title */
+                    __('Media item "%s" cannot be moved to Trash because MEDIA_TRASH is disabled. Use Force Delete instead.', 'flux360-precision-delete'),
+                    get_the_title($post_id)
+                );
+                continue;
+            }
+
+            // Collect attached media IDs before deletion (featured image + WC product gallery)
+            if ($force_delete && $delete_attached_media && $post_type !== 'attachment') {
+                $thumb_id = intval(get_post_meta($post_id, '_thumbnail_id', true));
+                if ($thumb_id > 0) {
+                    $candidate_media_ids[] = $thumb_id;
+                }
+                $gallery_raw = get_post_meta($post_id, '_product_image_gallery', true);
+                if (!empty($gallery_raw) && is_string($gallery_raw)) {
+                    foreach (explode(',', $gallery_raw) as $gid) {
+                        $gid = intval(trim($gid));
+                        if ($gid > 0) {
+                            $candidate_media_ids[] = $gid;
+                        }
+                    }
                 }
             }
-            
-            $history[] = [
-                'title' => get_the_title($post_id), 
-                'type' => get_post_type($post_id), 
-                'to' => (isset($item['redirect']) && $item['redirect'] === 'true' ? $item['target_url'] : 'None'), 
-                'date' => current_time('mysql')
-            ];
+
+            $permalink = get_permalink($post_id);
+            $title = get_the_title($post_id);
+            $apply_redirect = isset($item['redirect']) && $item['redirect'] === 'true' && !empty($item['target_url']);
+            $candidate_url = $apply_redirect ? esc_url_raw($item['target_url']) : '';
+
+            // Perform deletion first so we only record redirect/history if delete succeeded
             if ($force_delete) {
-                wp_delete_post($post_id, true);
+                $deleted = ($post_type === 'attachment')
+                    ? wp_delete_attachment($post_id, true)
+                    : wp_delete_post($post_id, true);
             } else {
-                wp_trash_post($post_id);
+                $deleted = wp_trash_post($post_id);
             }
-        }
-        
-        update_option('fsdm_redirect_map', $redirect_map);
-        update_option('fsdm_delete_history', array_slice($history, -100));
-        
-        // Return the first successfully mapped redirect URL to the client
-        $redirect_to = '';
-        if (!empty($items) && isset($items[0]['redirect']) && $items[0]['redirect'] === 'true' && !empty($items[0]['target_url'])) {
-            $redirect_to = esc_url_raw($items[0]['target_url']);
+
+            if (!$deleted) {
+                $skipped++;
+                $errors[] = sprintf(
+                    /* translators: %s: post title */
+                    __('Failed to delete: %s', 'flux360-precision-delete'),
+                    $title
+                );
+                continue;
+            }
+
+            $processed++;
+            $deleted_post_ids[] = $post_id;
+            $recorded_target = 'None';
+
+            // Loop protection: Do not allow redirecting to itself
+            if ($apply_redirect && !empty($candidate_url) && $permalink) {
+                if (rtrim($candidate_url, '/') !== rtrim($permalink, '/')) {
+                    $redirect_map[$permalink] = $candidate_url;
+                    $recorded_target = $candidate_url;
+                    if ('' === $redirect_to) {
+                        $redirect_to = $candidate_url;
+                    }
+                }
+            }
+
+            $history[] = [
+                'title' => $title,
+                'type'  => $post_type,
+                'to'    => $recorded_target,
+                'date'  => current_time('mysql'),
+            ];
         }
 
-        wp_send_json_success(['redirect_to' => $redirect_to]);
+        // Safely clean up unused featured & gallery attachments after posts are deleted
+        if ($force_delete && $delete_attached_media && !empty($candidate_media_ids)) {
+            $candidate_media_ids = array_values(array_unique($candidate_media_ids));
+            foreach ($candidate_media_ids as $media_id) {
+                if (get_post_type($media_id) !== 'attachment') {
+                    continue;
+                }
+                if (!current_user_can('delete_post', $media_id)) {
+                    continue;
+                }
+                if (!$query->is_attachment_used_elsewhere($media_id, $deleted_post_ids)) {
+                    if (wp_delete_attachment($media_id, true)) {
+                        $deleted_media++;
+                    }
+                }
+            }
+        }
+
+        update_option('fsdm_redirect_map', $redirect_map, false);
+        update_option('fsdm_delete_history', array_slice($history, -100), false);
+        Query::invalidate_cache();
+
+        wp_send_json_success([
+            'redirect_to'   => $redirect_to,
+            'processed'     => $processed,
+            'skipped'       => $skipped,
+            'deleted_media' => $deleted_media,
+            'errors'        => $errors,
+        ]);
     }
 
     private function sanitize_array_recursive($array) {
@@ -184,54 +326,116 @@ class Ajax {
         return $array;
     }
 
+    /**
+     * Resolve default category redirect target for a post.
+     *
+     * @param int         $post_id Post ID.
+     * @param string|null $post_type Optional post type.
+     * @return array{name: string, url: string}
+     */
+    private function resolve_default_redirect($post_id, $post_type = null) {
+        $post_type = $post_type ?: get_post_type($post_id);
+        $target_name = __('Homepage', 'flux360-precision-delete');
+        $target_url  = esc_url_raw(home_url('/'));
+
+        $taxonomies = ($post_type === 'product') ? ['product_cat', 'category'] : ['category'];
+
+        foreach ($taxonomies as $taxonomy) {
+            if (!taxonomy_exists($taxonomy)) {
+                continue;
+            }
+            $terms = get_the_terms($post_id, $taxonomy);
+            if ($terms && !is_wp_error($terms)) {
+                $selected_term = $terms[0];
+                foreach ($terms as $term) {
+                    if ($term->slug !== 'uncategorized' && intval($term->term_id) !== 1) {
+                        $selected_term = $term;
+                        break;
+                    }
+                }
+                $term_link = get_term_link($selected_term, $taxonomy);
+                if (!is_wp_error($term_link)) {
+                    $target_name = $selected_term->name;
+                    $target_url  = $term_link;
+                    break;
+                }
+            }
+        }
+
+        return [
+            'name' => $target_name,
+            'url'  => $target_url,
+        ];
+    }
+
+    /**
+     * Get a stable translation group ID (TRID) for WPML or Polylang.
+     *
+     * @param int    $post_id Post ID.
+     * @param string $post_type Post type.
+     * @return string|null
+     */
+    private function get_translation_group_id($post_id, $post_type) {
+        if (defined('ICL_SITEPRESS_VERSION')) {
+            $trid = apply_filters('wpml_element_trid', null, $post_id, 'post_' . $post_type); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
+            return $trid ? 'wpml_' . $trid : null;
+        }
+        if (function_exists('pll_get_post_translations')) {
+            $tr_ids = pll_get_post_translations($post_id);
+            if (!empty($tr_ids) && is_array($tr_ids)) {
+                $tr_ids = array_map('intval', $tr_ids);
+                sort($tr_ids);
+                return 'pll_' . implode('-', $tr_ids);
+            }
+        }
+        return null;
+    }
+
     private function get_post_translations($post_id) {
         $translations = [];
-        // Note: Logic duplicated from functional file. In a larger refactor, this goes to I18n class.
+        $post_type = get_post_type($post_id);
+        if (!$post_type) {
+            return $translations;
+        }
+
         if (defined('ICL_SITEPRESS_VERSION')) {
-            $type = 'post_' . get_post_type($post_id);
-            $trid = apply_filters('wpml_element_trid', NULL, $post_id, $type); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
+            $type = 'post_' . $post_type;
+            $trid = apply_filters('wpml_element_trid', null, $post_id, $type); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
             if ($trid) {
-                $translations_raw = apply_filters('wpml_get_element_translations', NULL, $trid, $type); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
-                foreach ($translations_raw as $lang_code => $details) {
-                    $tr_id = $details->element_id;
-                    if ($tr_id != $post_id) {
-                        // Get category for redirect target
-                        $taxonomy = (get_post_type($tr_id) === 'product') ? 'product_cat' : 'category';
-                        $terms = get_the_terms($tr_id, $taxonomy);
-                        $target_url = get_home_url();
-                        if ($terms && !is_wp_error($terms)) {
-                            $target_url = get_term_link($terms[0]);
+                $translations_raw = apply_filters('wpml_get_element_translations', null, $trid, $type); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
+                if (is_array($translations_raw)) {
+                    foreach ($translations_raw as $lang_code => $details) {
+                        $tr_id = isset($details->element_id) ? intval($details->element_id) : 0;
+                        if ($tr_id && $tr_id !== intval($post_id) && get_post_status($tr_id) !== 'trash') {
+                            $redirect_info = $this->resolve_default_redirect($tr_id);
+                            $translations[] = [
+                                'id'         => $tr_id,
+                                'title'      => get_the_title($tr_id),
+                                'lang'       => strtoupper((string) $lang_code),
+                                'target_url' => $redirect_info['url'],
+                            ];
                         }
-                        
-                        $translations[] = [
-                            'id'         => $tr_id,
-                            'title'      => get_the_title($tr_id),
-                            'lang'       => strtoupper($lang_code),
-                            'target_url' => $target_url
-                        ];
                     }
                 }
             }
         } elseif (function_exists('pll_get_post_translations')) {
             $translations_raw = pll_get_post_translations($post_id);
-            foreach ($translations_raw as $lang_code => $tr_id) {
-                if ($tr_id != $post_id) {
-                    $taxonomy = (get_post_type($tr_id) === 'product') ? 'product_cat' : 'category';
-                    $terms = get_the_terms($tr_id, $taxonomy);
-                    $target_url = get_home_url();
-                    if ($terms && !is_wp_error($terms)) {
-                        $target_url = get_term_link($terms[0]);
+            if (is_array($translations_raw)) {
+                foreach ($translations_raw as $lang_code => $tr_id) {
+                    $tr_id = intval($tr_id);
+                    if ($tr_id && $tr_id !== intval($post_id) && get_post_status($tr_id) !== 'trash') {
+                        $redirect_info = $this->resolve_default_redirect($tr_id);
+                        $translations[] = [
+                            'id'         => $tr_id,
+                            'title'      => get_the_title($tr_id),
+                            'lang'       => strtoupper((string) $lang_code),
+                            'target_url' => $redirect_info['url'],
+                        ];
                     }
-                    
-                    $translations[] = [
-                        'id'         => $tr_id,
-                        'title'      => get_the_title($tr_id),
-                        'lang'       => strtoupper($lang_code),
-                        'target_url' => $target_url
-                    ];
                 }
             }
         }
+
         return $translations;
     }
 
@@ -247,10 +451,49 @@ class Ajax {
             $ids_raw = [$ids_raw];
         }
 
+        $redirect_map = get_option('fsdm_redirect_map', []);
+        if (!is_array($redirect_map)) {
+            $redirect_map = [];
+        }
+        $map_changed = false;
+
         foreach ($ids_raw as $id) {
-            wp_untrash_post(intval($id));
+            $id = intval($id);
+            if (!$id || !current_user_can('delete_post', $id)) {
+                continue;
+            }
+
+            $restored = wp_untrash_post($id);
+            if ($restored) {
+                $restored_permalink = get_permalink($id);
+                if ($restored_permalink) {
+                    $slashed = rtrim($restored_permalink, '/') . '/';
+                    $unslashed = rtrim($restored_permalink, '/');
+                    $path = wp_parse_url($restored_permalink, PHP_URL_PATH);
+                    $keys_to_remove = array_filter([
+                        $restored_permalink,
+                        $slashed,
+                        $unslashed,
+                        rawurldecode($slashed),
+                        rawurldecode($unslashed),
+                        $path ? '/' . trim($path, '/') . '/' : '',
+                        $path ? '/' . trim($path, '/') : '',
+                    ]);
+                    foreach ($keys_to_remove as $key) {
+                        if (isset($redirect_map[$key])) {
+                            unset($redirect_map[$key]);
+                            $map_changed = true;
+                        }
+                    }
+                }
+            }
         }
 
+        if ($map_changed) {
+            update_option('fsdm_redirect_map', $redirect_map, false);
+        }
+
+        Query::invalidate_cache();
         wp_send_json_success();
     }
 
@@ -267,9 +510,18 @@ class Ajax {
         }
 
         foreach ($ids_raw as $id) {
-            wp_delete_post(intval($id), true);
+            $id = intval($id);
+            if (!$id || !current_user_can('delete_post', $id)) {
+                continue;
+            }
+            if (get_post_type($id) === 'attachment') {
+                wp_delete_attachment($id, true);
+            } else {
+                wp_delete_post($id, true);
+            }
         }
 
+        Query::invalidate_cache();
         wp_send_json_success();
     }
 
@@ -289,64 +541,113 @@ class Ajax {
 
         foreach ($ids_raw as $id) {
             $id = intval($id);
-            if (!$id) continue;
+            if (!$id) {
+                continue;
+            }
 
             $post = get_post($id);
-            if (!$post || $post->post_status === 'trash') continue;
-
-            $permalink = get_permalink($post);
-            $target_url = esc_url_raw(home_url('/'));
-            $target_name = __('Homepage', 'flux360-precision-delete');
-
-            // Default category logic for the list (prioritize WooCommerce product_cat, fallback to standard WP category)
-            $product_cats = get_the_terms($post->ID, 'product_cat');
-            if ($product_cats && !is_wp_error($product_cats)) {
-                $target_url = get_term_link($product_cats[0]->term_id, 'product_cat');
-                $target_name = $product_cats[0]->name;
-            } else {
-                $categories = get_the_terms($post->ID, 'category');
-                if ($categories && !is_wp_error($categories)) {
-                    // Try to avoid "Uncategorized" (term ID 1 or slug 'uncategorized') if possible, but use if nothing else is there
-                    $selected_cat = $categories[0];
-                    foreach ($categories as $cat) {
-                        if ($cat->slug !== 'uncategorized' && $cat->term_id !== 1) {
-                            $selected_cat = $cat;
-                            break;
-                        }
-                    }
-                    $target_url = get_category_link($selected_cat->term_id);
-                    $target_name = $selected_cat->name;
-                }
+            if (!$post || $post->post_status === 'trash') {
+                continue;
             }
 
-            $translations = [];
-            if (function_exists('pll_get_post_translations')) {
-                $pll_translations = pll_get_post_translations($post->ID);
-                foreach ($pll_translations as $lang => $tr_id) {
-                    if ($tr_id == $post->ID) continue;
-                    $tr_post = get_post($tr_id);
-                    if ($tr_post) {
-                        $translations[] = [
-                            'id' => $tr_id,
-                            'title' => get_the_title($tr_id),
-                            'lang' => strtoupper($lang),
-                            'target_url' => $target_url,
-                        ];
-                    }
-                }
-            }
+            $redirect_info = $this->resolve_default_redirect($post->ID, $post->post_type);
+            $translations  = $this->get_post_translations($post->ID);
 
             $results[] = [
-                'id' => $post->ID,
-                'title' => get_the_title($post->ID),
-                'input' => __('WP List', 'flux360-precision-delete'),
-                'permalink' => $permalink,
-                'target_url' => $target_url,
-                'target_name' => $target_name,
+                'id'           => $post->ID,
+                'title'        => get_the_title($post->ID),
+                'input'        => __('WP List', 'flux360-precision-delete'),
+                'permalink'    => get_permalink($post),
+                'target_url'   => $redirect_info['url'],
+                'target_name'  => $redirect_info['name'],
                 'translations' => $translations,
             ];
         }
 
         wp_send_json_success($results);
+    }
+
+    public function save_redirect() {
+        check_ajax_referer('fsdm_nonce', 'security');
+
+        if (!current_user_can('fsdm_use_plugin')) {
+            wp_send_json_error(__('Unauthorized', 'flux360-precision-delete'));
+        }
+
+        $source_raw = isset($_POST['source_url']) ? wp_unslash($_POST['source_url']) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+        $target_raw = isset($_POST['target_url']) ? wp_unslash($_POST['target_url']) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+        $orig_raw   = isset($_POST['original_source']) ? wp_unslash($_POST['original_source']) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+
+        $source = trim(sanitize_text_field($source_raw));
+        $target = esc_url_raw(trim($target_raw));
+        $original_source = trim(sanitize_text_field($orig_raw));
+
+        if ('' === $source || '' === $target) {
+            wp_send_json_error(__('Both Source URL and Target URL are required.', 'flux360-precision-delete'));
+        }
+
+        // Normalize relative source paths into full site URLs unless already an absolute URL
+        if (0 === strpos($source, '/')) {
+            $source = home_url($source);
+        }
+        $source = esc_url_raw($source);
+
+        if (empty($source)) {
+            wp_send_json_error(__('Invalid Source URL.', 'flux360-precision-delete'));
+        }
+
+        if (rtrim($source, '/') === rtrim($target, '/')) {
+            wp_send_json_error(__('Source URL and Target URL cannot be identical.', 'flux360-precision-delete'));
+        }
+
+        $redirect_map = get_option('fsdm_redirect_map', []);
+        if (!is_array($redirect_map)) {
+            $redirect_map = [];
+        }
+
+        if ('' !== $original_source && $original_source !== $source && isset($redirect_map[$original_source])) {
+            unset($redirect_map[$original_source]);
+        }
+
+        $redirect_map[$source] = $target;
+        update_option('fsdm_redirect_map', $redirect_map, false);
+
+        wp_send_json_success([
+            'source' => $source,
+            'target' => $target,
+        ]);
+    }
+
+    public function delete_redirects() {
+        check_ajax_referer('fsdm_nonce', 'security');
+
+        if (!current_user_can('fsdm_use_plugin')) {
+            wp_send_json_error(__('Unauthorized', 'flux360-precision-delete'));
+        }
+
+        $sources_raw = isset($_POST['sources']) ? wp_unslash($_POST['sources']) : []; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+        if (!is_array($sources_raw)) {
+            $sources_raw = [$sources_raw];
+        }
+
+        $redirect_map = get_option('fsdm_redirect_map', []);
+        if (!is_array($redirect_map)) {
+            $redirect_map = [];
+        }
+
+        $removed = 0;
+        foreach ($sources_raw as $src) {
+            $key = trim((string) $src);
+            if ('' !== $key && isset($redirect_map[$key])) {
+                unset($redirect_map[$key]);
+                $removed++;
+            }
+        }
+
+        if ($removed > 0) {
+            update_option('fsdm_redirect_map', $redirect_map, false);
+        }
+
+        wp_send_json_success(['removed' => $removed]);
     }
 }

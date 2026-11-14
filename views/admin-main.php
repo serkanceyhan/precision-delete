@@ -2,9 +2,10 @@
 if (!defined('ABSPATH')) exit;
 
 /**
- * Admin Main View - v1.3 Compatible
+ * Admin Main View
  * 
  * @var array $fsdm_languages Active languages passed from Page controller.
+ * @var array $fsdm_post_types Public post types passed from Page controller.
  */
 
 $fsdm_current_lang = '';
@@ -13,139 +14,226 @@ if (defined('ICL_LANGUAGE_CODE')) {
 } elseif (function_exists('pll_current_language')) {
     $fsdm_current_lang = pll_current_language();
 }
+$fsdm_post_types = isset($fsdm_post_types) && is_array($fsdm_post_types)
+    ? $fsdm_post_types
+    : ['product' => __('Products', 'flux360-precision-delete'), 'post' => __('Posts', 'flux360-precision-delete'), 'page' => __('Pages', 'flux360-precision-delete')];
+$fsdm_default_checked_types = ['product', 'post', 'page'];
 ?>
 
-<div class="wrap">
-    <h1><?php esc_html_e('flux360 Precision Delete', 'flux360-precision-delete'); ?></h1>
-    
+<div class="wrap fsdm-wrap">
+    <?php
+    \SmartDeleteManager\Admin\Menu::render_page_header(
+        'flux360-precision-delete',
+        __('Precision Delete', 'flux360-precision-delete'),
+        __('Bulk delete products, posts, and media with SKU/title precision and automatic 301 SEO redirects.', 'flux360-precision-delete')
+    );
+    ?>
+
     <div class="fsdm-grid">
-        <!-- LEFT COLUMN: Search & Settings -->
         <div class="fsdm-main">
-            <div class="postbox">
-                <h2 class="hndle"><span style="color:#c0392b;">1. <?php esc_html_e('Search & Precision Settings', 'flux360-precision-delete'); ?></span></h2>
-                <div class="inside">
-                    
-                    <!-- Settings Row -->
+            <div class="fsdm-card">
+                <div class="fsdm-card-header">
+                    <h2>
+                        <span class="fsdm-step-badge">1</span>
+                        <span><?php esc_html_e('Search & Precision Filters', 'flux360-precision-delete'); ?></span>
+                    </h2>
+                </div>
+                <div class="fsdm-card-body">
                     <div class="fsdm-settings-row">
-                        <!-- Match Type -->
                         <div class="mode-section">
-                            <strong><?php esc_html_e('Match Logic:', 'flux360-precision-delete'); ?></strong><br>
-                            <label><input type="radio" name="fsdm_match_type" value="exact"> <?php esc_html_e('Exact Match', 'flux360-precision-delete'); ?></label>
-                            <label><input type="radio" name="fsdm_match_type" value="contains" checked> <?php esc_html_e('Contains (Partial)', 'flux360-precision-delete'); ?></label>
-                            <label><input type="radio" name="fsdm_match_type" value="starts"> <?php esc_html_e('Starts With', 'flux360-precision-delete'); ?></label>
+                            <span class="fsdm-section-title"><?php esc_html_e('Match Logic', 'flux360-precision-delete'); ?></span>
+                            <div class="fsdm-control-group">
+                                <label><input type="radio" name="fsdm_match_type" value="exact"> <?php esc_html_e('Exact Match', 'flux360-precision-delete'); ?></label>
+                                <label><input type="radio" name="fsdm_match_type" value="contains" checked> <?php esc_html_e('Contains (Partial)', 'flux360-precision-delete'); ?></label>
+                                <label><input type="radio" name="fsdm_match_type" value="starts"> <?php esc_html_e('Starts With', 'flux360-precision-delete'); ?></label>
+                            </div>
                         </div>
-                        
-                        <!-- Search Mode -->
+
                         <div class="mode-section">
-                            <strong><?php esc_html_e('Search In:', 'flux360-precision-delete'); ?></strong><br>
-                            <label><input type="radio" name="fsdm_mode" value="auto" checked> <?php esc_html_e('Auto', 'flux360-precision-delete'); ?></label>
-                            <label><input type="radio" name="fsdm_mode" value="sku"> <?php esc_html_e('SKU Only', 'flux360-precision-delete'); ?></label>
-                            <label><input type="radio" name="fsdm_mode" value="name"> <?php esc_html_e('Name Only', 'flux360-precision-delete'); ?></label>
+                            <span class="fsdm-section-title"><?php esc_html_e('Search In', 'flux360-precision-delete'); ?></span>
+                            <div class="fsdm-control-group">
+                                <label><input type="radio" name="fsdm_mode" value="auto" checked> <?php esc_html_e('Auto', 'flux360-precision-delete'); ?></label>
+                                <label><input type="radio" name="fsdm_mode" value="sku"> <?php esc_html_e('SKU Only', 'flux360-precision-delete'); ?></label>
+                                <label><input type="radio" name="fsdm_mode" value="name"> <?php esc_html_e('Name Only', 'flux360-precision-delete'); ?></label>
+                            </div>
                         </div>
-                        
-                        <!-- Language Dropdown -->
+
                         <?php if (!empty($fsdm_languages) && count($fsdm_languages) > 1): ?>
                         <div class="mode-section">
-                            <strong><?php esc_html_e('Language:', 'flux360-precision-delete'); ?></strong><br>
-                            <select id="fsdm-lang" style="min-width:150px;">
-                                <option value=""><?php esc_html_e('All', 'flux360-precision-delete'); ?></option>
-                                <?php foreach ($fsdm_languages as $fsdm_code => $fsdm_name): ?>
-                                    <?php 
-                                    if (is_array($fsdm_name)) {
-                                         $fsdm_code = $fsdm_name['code'] ?? $fsdm_name['slug'] ?? $fsdm_code;
-                                         $fsdm_name = $fsdm_name['name'] ?? $fsdm_name['slug'] ?? $fsdm_name;
-                                    }
-                                    $fsdm_selected = ($fsdm_code == $fsdm_current_lang) ? 'selected' : ''; 
-                                    ?>
-                                    <option value="<?php echo esc_attr($fsdm_code); ?>" <?php echo esc_attr($fsdm_selected); ?>>
-                                        <?php echo esc_html($fsdm_name); ?>
-                                    </option>
-                                <?php endforeach; ?>
-                            </select>
+                            <span class="fsdm-section-title"><?php esc_html_e('Language', 'flux360-precision-delete'); ?></span>
+                            <div class="fsdm-control-group">
+                                <select id="fsdm-lang" style="min-width:160px;">
+                                    <option value=""><?php esc_html_e('All Languages', 'flux360-precision-delete'); ?></option>
+                                    <?php foreach ($fsdm_languages as $fsdm_code => $fsdm_name): ?>
+                                        <?php
+                                        if (is_array($fsdm_name)) {
+                                            $fsdm_code = $fsdm_name['code'] ?? $fsdm_name['slug'] ?? $fsdm_code;
+                                            $fsdm_name = $fsdm_name['name'] ?? $fsdm_name['slug'] ?? $fsdm_name;
+                                        }
+                                        $fsdm_selected = ($fsdm_code == $fsdm_current_lang) ? 'selected' : '';
+                                        ?>
+                                        <option value="<?php echo esc_attr($fsdm_code); ?>" <?php echo esc_attr($fsdm_selected); ?>>
+                                            <?php echo esc_html($fsdm_name); ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
                         </div>
                         <?php endif; ?>
                     </div>
-                    
-                    <!-- Media Checkbox -->
-                    <div class="mode-section">
-                        <label><input type="checkbox" id="fsdm-media"> <?php esc_html_e('Include Media', 'flux360-precision-delete'); ?></label>
+
+                    <div class="fsdm-settings-row">
+                        <div class="mode-section">
+                            <span class="fsdm-section-title"><?php esc_html_e('Content Types', 'flux360-precision-delete'); ?></span>
+                            <div class="fsdm-control-group">
+                                <?php foreach ($fsdm_post_types as $fsdm_pt_slug => $fsdm_pt_label): ?>
+                                    <label>
+                                        <input type="checkbox" class="fsdm-post-type" value="<?php echo esc_attr($fsdm_pt_slug); ?>" <?php checked(in_array($fsdm_pt_slug, $fsdm_default_checked_types, true)); ?>>
+                                        <?php echo esc_html($fsdm_pt_label); ?>
+                                    </label>
+                                <?php endforeach; ?>
+                                <label>
+                                    <input type="checkbox" id="fsdm-media"> <?php esc_html_e('Media Library', 'flux360-precision-delete'); ?>
+                                </label>
+                            </div>
+                        </div>
+
+                        <div class="mode-section">
+                            <span class="fsdm-section-title"><?php esc_html_e('Status & Date Range', 'flux360-precision-delete'); ?></span>
+                            <div class="fsdm-control-group">
+                                <select id="fsdm-status">
+                                    <option value="any"><?php esc_html_e('All Statuses (excl. Trash)', 'flux360-precision-delete'); ?></option>
+                                    <option value="publish"><?php esc_html_e('Published', 'flux360-precision-delete'); ?></option>
+                                    <option value="draft"><?php esc_html_e('Draft', 'flux360-precision-delete'); ?></option>
+                                    <option value="private"><?php esc_html_e('Private', 'flux360-precision-delete'); ?></option>
+                                    <option value="pending"><?php esc_html_e('Pending', 'flux360-precision-delete'); ?></option>
+                                    <option value="future"><?php esc_html_e('Scheduled', 'flux360-precision-delete'); ?></option>
+                                </select>
+                                <input type="date" id="fsdm-date-from" title="<?php esc_attr_e('From Date', 'flux360-precision-delete'); ?>">
+                                <span class="fsdm-muted">—</span>
+                                <input type="date" id="fsdm-date-to" title="<?php esc_attr_e('To Date', 'flux360-precision-delete'); ?>">
+                            </div>
+                        </div>
                     </div>
-                    
-                    <!-- Search Textarea -->
-                    <?php 
+
+                    <div class="mode-section is-cleanup">
+                        <div class="fsdm-control-group">
+                            <label>
+                                <input type="checkbox" id="fsdm-delete-attached-media">
+                                <strong><?php esc_html_e('Also permanently delete unused featured & gallery images', 'flux360-precision-delete'); ?></strong>
+                                <span class="fsdm-muted">
+                                    <?php esc_html_e('(Applies on Permanent Delete only. Images still used in other posts or products are kept safe.)', 'flux360-precision-delete'); ?>
+                                </span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <?php
                     $fsdm_example = 'COMO CORNER SOFA';
                     $fsdm_latest = get_posts(['numberposts' => 1, 'post_type' => 'product', 'post_status' => 'publish']);
                     if ($fsdm_latest) {
                         $fsdm_example = $fsdm_latest[0]->post_title;
                     }
                     ?>
-                    <textarea id="fsdm-input" rows="6" style="width:100%;" placeholder="<?php echo esc_attr__('Example:', 'flux360-precision-delete') . ' ' . esc_attr($fsdm_example); ?>"></textarea>
-                    <p class="description" style="font-size:12px; color:#666; margin-top:5px;">
-                        <?php esc_html_e('Enter multiple items one per line. (Do not use commas)', 'flux360-precision-delete'); ?>
+                    <textarea id="fsdm-input" class="fsdm-search-textarea" rows="5" placeholder="<?php echo esc_attr__('Example:', 'flux360-precision-delete') . ' ' . esc_attr($fsdm_example); ?>"></textarea>
+                    <p class="description fsdm-muted" style="margin-top:6px;">
+                        <?php esc_html_e('Enter multiple SKUs or titles one per line. (Do not use commas)', 'flux360-precision-delete'); ?>
                     </p>
-                    
-                    <p>
-                        <button id="btn-match" class="button button-primary" style="background:#c0392b; border-color:#a93226;">
-                            <?php esc_html_e('Start Smart Search', 'flux360-precision-delete'); ?>
-                        </button>
-                        <span class="spinner fsdm-loader" style="float:none; margin-left:10px;"></span>
-                    </p>
+
+                    <div class="fsdm-toolbar" style="margin-bottom:0;">
+                        <div class="fsdm-toolbar-group">
+                            <button type="button" id="btn-match" class="button button-primary fsdm-btn-danger">
+                                <?php esc_html_e('Start Smart Search', 'flux360-precision-delete'); ?>
+                            </button>
+                            <span class="spinner fsdm-loader"></span>
+                        </div>
+                    </div>
                 </div>
             </div>
-            
-            <!-- Results Area -->
-            <div id="res-wrap" class="postbox" style="display:none;">
-                <h2 class="hndle"><span>2. <?php esc_html_e('Matched Items & Actions', 'flux360-precision-delete'); ?></span></h2>
-                <div class="inside">
-                    <p>
-                        <button id="btn-trash-bulk" class="button button-secondary"><?php esc_html_e('Move Selected to Trash', 'flux360-precision-delete'); ?></button>
-                        <button id="btn-del-bulk" class="button button-primary" style="background:#c0392b; border-color:#a93226;"><?php esc_html_e('Permanently Delete Selected', 'flux360-precision-delete'); ?></button>
-                    </p>
-                    <table class="wp-list-table widefat fixed striped">
-                        <thead>
-                            <tr>
-                                <th style="width:30px;"><input type="checkbox" id="check-all"></th>
-                                <th><?php esc_html_e('Item', 'flux360-precision-delete'); ?></th>
-                                <th style="width:250px;"><?php esc_html_e('Redirect Target (Editable)', 'flux360-precision-delete'); ?></th>
-                                <th style="width:60px;"><?php esc_html_e('301', 'flux360-precision-delete'); ?></th>
-                                <th style="width:200px;"><?php esc_html_e('Actions', 'flux360-precision-delete'); ?></th>
-                            </tr>
-                        </thead>
-                        <tbody id="match-results">
-                            <!-- AJAX results -->
-                        </tbody>
-                    </table>
+
+            <div id="res-wrap" class="fsdm-card" style="display:none;">
+                <div class="fsdm-card-header">
+                    <h2>
+                        <span class="fsdm-step-badge">2</span>
+                        <span><?php esc_html_e('Matched Items & Actions', 'flux360-precision-delete'); ?></span>
+                    </h2>
+                    <span id="fsdm-result-summary" class="fsdm-result-summary"></span>
+                </div>
+                <div class="fsdm-card-body">
+                    <div id="fsdm-progress-wrap" class="fsdm-progress-wrap" style="display:none;">
+                        <div class="fsdm-progress-bar"><div class="fsdm-progress-fill" id="fsdm-progress-fill"></div></div>
+                        <div class="fsdm-progress-text" id="fsdm-progress-text"></div>
+                    </div>
+                    <div class="fsdm-action-bar" style="margin-top:0;">
+                        <div class="fsdm-toolbar-group">
+                            <button type="button" id="btn-trash-bulk" class="button button-secondary"><?php esc_html_e('Move Selected to Trash', 'flux360-precision-delete'); ?></button>
+                            <button type="button" id="btn-del-bulk" class="button button-primary fsdm-btn-danger"><?php esc_html_e('Permanently Delete Selected', 'flux360-precision-delete'); ?></button>
+                        </div>
+                    </div>
+                    <div class="fsdm-table-wrap">
+                        <table class="wp-list-table widefat fixed striped">
+                            <thead>
+                                <tr>
+                                    <th style="width:32px;"><input type="checkbox" id="check-all"></th>
+                                    <th><?php esc_html_e('Item', 'flux360-precision-delete'); ?></th>
+                                    <th style="width:320px;"><?php esc_html_e('Redirect Target (Editable)', 'flux360-precision-delete'); ?></th>
+                                    <th style="width:52px;"><?php esc_html_e('301', 'flux360-precision-delete'); ?></th>
+                                    <th style="width:130px;"><?php esc_html_e('Actions', 'flux360-precision-delete'); ?></th>
+                                </tr>
+                            </thead>
+                            <tbody id="match-results"></tbody>
+                        </table>
+                    </div>
                 </div>
             </div>
         </div>
     </div>
-    
-    <!-- History Table -->
-            <h2 class="hndle"><span><?php esc_html_e('Recent History', 'flux360-precision-delete'); ?></span></h2>
-        <div class="inside">
+
+    <?php
+    $fsdm_history = array_reverse(get_option('fsdm_delete_history', []));
+    $fsdm_history = array_slice($fsdm_history, 0, 10);
+    ?>
+    <div class="fsdm-card">
+        <div class="fsdm-card-header">
+            <h2><span><?php esc_html_e('Recent History', 'flux360-precision-delete'); ?></span></h2>
+            <?php if (!empty($fsdm_history)): ?>
+                <span class="fsdm-muted">
+                    <?php
+                    printf(
+                        /* translators: %d: number of recent deletion entries */
+                        esc_html__('Showing last %d action(s)', 'flux360-precision-delete'),
+                        count($fsdm_history)
+                    );
+                    ?>
+                </span>
+            <?php endif; ?>
+        </div>
+        <div class="fsdm-card-body fsdm-table-wrap">
             <table class="wp-list-table widefat fixed striped">
                 <thead>
                     <tr>
-                        <th><?php esc_html_e('Date', 'flux360-precision-delete'); ?></th>
+                        <th style="width:165px;"><?php esc_html_e('Date', 'flux360-precision-delete'); ?></th>
                         <th><?php esc_html_e('Item', 'flux360-precision-delete'); ?></th>
-                        <th><?php esc_html_e('Type', 'flux360-precision-delete'); ?></th>
+                        <th style="width:130px;"><?php esc_html_e('Type', 'flux360-precision-delete'); ?></th>
                         <th><?php esc_html_e('Redirected To', 'flux360-precision-delete'); ?></th>
                     </tr>
                 </thead>
                 <tbody>
-                    <?php 
-                    $fsdm_history = array_reverse(get_option('fsdm_delete_history', []));
-                    $fsdm_history = array_slice($fsdm_history, 0, 10);
-                    if (empty($fsdm_history)): 
-                    ?>
-                        <tr><td colspan="4"><?php esc_html_e('No history found.', 'flux360-precision-delete'); ?></td></tr>
+                    <?php if (empty($fsdm_history)): ?>
+                        <tr><td colspan="4" class="fsdm-muted"><?php esc_html_e('No history found.', 'flux360-precision-delete'); ?></td></tr>
                     <?php else: ?>
                         <?php foreach ($fsdm_history as $fsdm_h): ?>
                             <tr>
                                 <td><?php echo esc_html($fsdm_h['date']); ?></td>
-                                <td><?php echo esc_html($fsdm_h['title']); ?></td>
-                                <td><?php echo esc_html($fsdm_h['type']); ?></td>
-                                <td><a href="<?php echo esc_url($fsdm_h['to']); ?>" target="_blank"><?php echo esc_html($fsdm_h['to']); ?></a></td>
+                                <td><strong><?php echo esc_html($fsdm_h['title']); ?></strong></td>
+                                <td><span class="type-badge"><?php echo esc_html($fsdm_h['type']); ?></span></td>
+                                <td>
+                                    <?php if (!empty($fsdm_h['to']) && 'None' !== $fsdm_h['to']): ?>
+                                        <a href="<?php echo esc_url($fsdm_h['to']); ?>" target="_blank" rel="noopener noreferrer"><?php echo esc_html($fsdm_h['to']); ?></a>
+                                    <?php else: ?>
+                                        <span class="fsdm-muted">—</span>
+                                    <?php endif; ?>
+                                </td>
                             </tr>
                         <?php endforeach; ?>
                     <?php endif; ?>

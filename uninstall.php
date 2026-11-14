@@ -14,3 +14,4 @@ if (!defined('WP_UNINSTALL_PLUGIN')) {
 // Clean up options
 delete_option('fsdm_redirect_map');
 delete_option('fsdm_delete_history');
+delete_option('fsdm_access_capability');

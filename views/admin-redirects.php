@@ -1,0 +1,124 @@
+<?php
+if (!defined('ABSPATH')) {
+    exit;
+}
+
+/**
+ * Admin 301 Redirects Manager View.
+ *
+ * @var array $fsdm_redirect_map Map of source URL => target URL.
+ */
+$fsdm_redirect_map = isset($fsdm_redirect_map) && is_array($fsdm_redirect_map) ? $fsdm_redirect_map : [];
+?>
+
+<div class="wrap fsdm-wrap">
+    <?php
+    \SmartDeleteManager\Admin\Menu::render_page_header(
+        'flux360-precision-delete-redirects',
+        __('301 Redirect Manager', 'flux360-precision-delete'),
+        __('Manage active 301 redirects created automatically on deletion or added manually. Redirects trigger when a visitor hits a deleted (404) URL.', 'flux360-precision-delete')
+    );
+    ?>
+
+    <div class="fsdm-card">
+        <div class="fsdm-card-header">
+            <h2><span><?php esc_html_e('Add / Update 301 Redirect', 'flux360-precision-delete'); ?></span></h2>
+        </div>
+        <div class="fsdm-card-body">
+            <div class="fsdm-redirect-form">
+                <div class="fsdm-redirect-field">
+                    <label for="fsdm-new-source">
+                        <?php esc_html_e('Source URL (Old 404 URL)', 'flux360-precision-delete'); ?>
+                    </label>
+                    <input type="text" id="fsdm-new-source" class="regular-text" placeholder="<?php echo esc_attr(home_url('/product/old-item/')); ?>" />
+                </div>
+                <div class="fsdm-redirect-field">
+                    <label for="fsdm-new-target">
+                        <?php esc_html_e('Target URL (301 Destination)', 'flux360-precision-delete'); ?>
+                    </label>
+                    <input type="url" id="fsdm-new-target" class="regular-text" placeholder="<?php echo esc_attr(home_url('/product-category/sofas/')); ?>" />
+                </div>
+                <div class="fsdm-toolbar-group">
+                    <button type="button" id="fsdm-add-redirect-btn" class="button button-primary">
+                        <?php esc_html_e('Save Redirect', 'flux360-precision-delete'); ?>
+                    </button>
+                    <span class="spinner fsdm-redirect-loader"></span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="fsdm-card">
+        <div class="fsdm-card-header">
+            <h2><span><?php esc_html_e('Active Redirect Rules', 'flux360-precision-delete'); ?></span></h2>
+            <?php if (!empty($fsdm_redirect_map)): ?>
+                <span class="fsdm-result-summary" id="fsdm-redirect-count">
+                    <?php
+                    printf(
+                        /* translators: %d: number of active redirects */
+                        esc_html__('%d redirect rule(s) active.', 'flux360-precision-delete'),
+                        count($fsdm_redirect_map)
+                    );
+                    ?>
+                </span>
+            <?php endif; ?>
+        </div>
+        <div class="fsdm-card-body">
+            <?php if (empty($fsdm_redirect_map)): ?>
+                <div class="notice notice-info inline" style="margin:0;">
+                    <p><?php esc_html_e('No 301 redirects configured yet.', 'flux360-precision-delete'); ?></p>
+                </div>
+            <?php else: ?>
+                <div class="fsdm-toolbar" style="margin-top:0;">
+                    <div class="fsdm-toolbar-group">
+                        <button type="button" id="fsdm-delete-selected-redirects" class="button fsdm-btn-danger-outline">
+                            <?php esc_html_e('Delete Selected', 'flux360-precision-delete'); ?>
+                        </button>
+                        <button type="button" id="fsdm-export-redirects-csv" class="button">
+                            <?php esc_html_e('Export CSV', 'flux360-precision-delete'); ?>
+                        </button>
+                    </div>
+                    <div class="fsdm-toolbar-group">
+                        <input type="search" id="fsdm-redirect-filter" class="fsdm-filter-input" placeholder="<?php esc_attr_e('Filter redirects...', 'flux360-precision-delete'); ?>" />
+                    </div>
+                </div>
+
+                <div class="fsdm-table-wrap">
+                    <table class="wp-list-table widefat fixed striped" id="fsdm-redirects-table">
+                        <thead>
+                            <tr>
+                                <th style="width:32px;"><input type="checkbox" id="fsdm-redirect-check-all"></th>
+                                <th><?php esc_html_e('Source URL', 'flux360-precision-delete'); ?></th>
+                                <th><?php esc_html_e('Target URL (301)', 'flux360-precision-delete'); ?></th>
+                                <th style="width:170px;"><?php esc_html_e('Actions', 'flux360-precision-delete'); ?></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php foreach ($fsdm_redirect_map as $fsdm_source => $fsdm_target): ?>
+                                <tr class="fsdm-redirect-row" data-source="<?php echo esc_attr($fsdm_source); ?>">
+                                    <td><input type="checkbox" class="fsdm-redirect-select" value="<?php echo esc_attr($fsdm_source); ?>"></td>
+                                    <td class="fsdm-source-cell">
+                                        <code><?php echo esc_html($fsdm_source); ?></code>
+                                    </td>
+                                    <td>
+                                        <input type="url" class="fsdm-redirect-target-input fsdm-url-input" value="<?php echo esc_attr($fsdm_target); ?>" />
+                                    </td>
+                                    <td>
+                                        <div class="fsdm-row-actions-inline">
+                                            <button type="button" class="button fsdm-update-redirect-btn">
+                                                <?php esc_html_e('Update', 'flux360-precision-delete'); ?>
+                                            </button>
+                                            <button type="button" class="button fsdm-remove-redirect-btn fsdm-btn-danger-outline">
+                                                <?php esc_html_e('Delete', 'flux360-precision-delete'); ?>
+                                            </button>
+                                        </div>
+                                    </td>
+                                </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+            <?php endif; ?>
+        </div>
+    </div>
+</div>

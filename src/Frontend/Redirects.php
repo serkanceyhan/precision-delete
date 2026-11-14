@@ -16,36 +16,77 @@ class Redirects {
     }
 
     public function process_redirects() {
-        // Only run on 404 pages natively OR if we forcibly want to check every request.
-        // It's safer to run on 404 to avoid checking options on every single valid page load.
+        // Only run on 404 pages natively to avoid checking options on valid requests.
         if (!is_404()) {
             return;
         }
 
         $redirect_map = get_option('fsdm_redirect_map', []);
-        
+
         if (empty($redirect_map) || !is_array($redirect_map)) {
             return;
         }
 
-        // Get the current URL requested by the visitor
-        $current_url = home_url(add_query_arg([], $GLOBALS['wp']->request));
-        
-        // Also check with trailing slash and without trailing slash for robust matching
-        $current_url_slashed = rtrim($current_url, '/') . '/';
-        $current_url_unslashed = rtrim($current_url, '/');
+        $request_path = isset($GLOBALS['wp']->request) ? (string) $GLOBALS['wp']->request : '';
+        if ('' === $request_path && isset($_SERVER['REQUEST_URI'])) {
+            $parsed_uri_path = wp_parse_url(sanitize_text_field(wp_unslash($_SERVER['REQUEST_URI'])), PHP_URL_PATH);
+            $request_path = is_string($parsed_uri_path) ? $parsed_uri_path : '';
+        }
+
+        $request_path = ltrim($request_path, '/');
+        $current_url = home_url('/' . $request_path);
+
+        // Build candidate lookup keys (with/without trailing slash, decoded/raw, and path-only)
+        $candidates = array_unique(array_filter([
+            rtrim($current_url, '/') . '/',
+            rtrim($current_url, '/'),
+            rawurldecode(rtrim($current_url, '/') . '/'),
+            rawurldecode(rtrim($current_url, '/')),
+            '/' . trim($request_path, '/') . '/',
+            '/' . trim($request_path, '/'),
+        ]));
 
         $target_url = null;
-
-        if (isset($redirect_map[$current_url_slashed])) {
-            $target_url = $redirect_map[$current_url_slashed];
-        } elseif (isset($redirect_map[$current_url_unslashed])) {
-            $target_url = $redirect_map[$current_url_unslashed];
+        foreach ($candidates as $candidate) {
+            if (isset($redirect_map[$candidate]) && !empty($redirect_map[$candidate])) {
+                $target_url = $redirect_map[$candidate];
+                break;
+            }
         }
 
-        if ($target_url) {
-            wp_safe_redirect(esc_url_raw($target_url), 301);
-            exit;
+        if (!$target_url) {
+            return;
         }
+
+        $target_url = esc_url_raw($target_url);
+        if (empty($target_url)) {
+            return;
+        }
+
+        // Prevent self-redirect loops
+        $current_norm = rtrim(rawurldecode($current_url), '/');
+        $target_norm  = rtrim(rawurldecode($target_url), '/');
+        if ($current_norm === $target_norm) {
+            return;
+        }
+
+        // Allow explicitly configured target host during safe redirect
+        $target_host = wp_parse_url($target_url, PHP_URL_HOST);
+        $allow_host_filter = null;
+        if ($target_host) {
+            $allow_host_filter = static function ($hosts) use ($target_host) {
+                $hosts[] = $target_host;
+                return array_unique($hosts);
+            };
+            add_filter('allowed_redirect_hosts', $allow_host_filter);
+        }
+
+        wp_safe_redirect($target_url, 301);
+
+        if ($allow_host_filter) {
+            remove_filter('allowed_redirect_hosts', $allow_host_filter);
+        }
+
+        exit;
     }
 }
