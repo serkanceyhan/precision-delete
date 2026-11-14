@@ -1,0 +1,48 @@
+name: Deploy to WordPress.org
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Plugin version to deploy to SVN (e.g. 3.1.0)'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: WordPress.org Plugin Deploy
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          coverage: none
+
+      - name: Validate PHP syntax
+        run: find flux360-precision-delete.php index.php uninstall.php src views -name '*.php' -print0 | xargs -0 -n1 php -l
+
+      - name: Set version override on manual dispatch
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.version != '' }}
+        env:
+          INPUT_VER: ${{ inputs.version }}
+        run: |
+          CLEAN_VER="${INPUT_VER#v}"
+          echo "VERSION=${CLEAN_VER}" >> "$GITHUB_ENV"
+
+      - name: WordPress.org Plugin Deploy
+        uses: 10up/action-wordpress-plugin-deploy@stable
+        env:
+          SVN_USERNAME: ${{ secrets.SVN_USERNAME }}
+          SVN_PASSWORD: ${{ secrets.SVN_PASSWORD }}
+          SLUG: flux360-precision-delete
+          ASSETS_DIR: wp-org-assets
