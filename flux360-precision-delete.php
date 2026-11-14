@@ -3,7 +3,7 @@
  * Plugin Name:       Precision Delete – Bulk Delete & 301 Redirects by flux360
  * Plugin URI:        https://flux360.net/en/wordpress-precision-delete-by-flux360/
  * Description:       SEO-safe bulk delete for WooCommerce products, posts, CPTs, and media with automatic 301 redirects, unused media cleanup, and WPML/Polylang sync.
- * Version:           3.1.0
+ * Version:           3.1.1
  * Author:            flux360
  * Author URI:        https://flux360.net/
  * Text Domain:       flux360-precision-delete
@@ -21,7 +21,7 @@ if (!defined('ABSPATH')) {
 
 // Define plugin constants (with safety checks)
 if (!defined('FSDM_VERSION')) {
-    define('FSDM_VERSION', '3.1.0');
+    define('FSDM_VERSION', '3.1.1');
 }
 if (!defined('FSDM_PATH')) {
     define('FSDM_PATH', plugin_dir_path(__FILE__));
