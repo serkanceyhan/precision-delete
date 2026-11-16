@@ -14,8 +14,9 @@ class Page {
         }
 
         // Logic to get active languages and public post types for the view
-        $fsdm_languages  = $this->get_active_languages();
-        $fsdm_post_types = $this->get_available_post_types();
+        $fsdm_languages      = $this->get_active_languages();
+        $fsdm_post_types     = $this->get_available_post_types();
+        $fsdm_stock_statuses = array_key_exists('product', $fsdm_post_types) ? \SmartDeleteManager\Database\Query::get_stock_status_options() : [];
 
         // Include the view file. 
         include FSDM_PATH . 'views/admin-main.php';

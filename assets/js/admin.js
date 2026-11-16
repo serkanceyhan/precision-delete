@@ -35,10 +35,213 @@ jQuery(document).ready(function ($) {
         $(textSelector).text(`${label} (${current}/${total})`);
     };
 
+    let activeSearchParams = null;
+
+    const toggleStockFilterVisibility = () => {
+        const stockSection = $('#fsdm-stock-section');
+        if (!stockSection.length) return;
+        const hasProduct = $('.fsdm-post-type[value="product"]').is(':checked');
+        stockSection.toggleClass('is-hidden', !hasProduct);
+    };
+
+    toggleStockFilterVisibility();
+    $(document).on('change', '.fsdm-post-type', toggleStockFilterVisibility);
+
+    const buildBadgeHtml = (item) => {
+        const badges = [];
+        if (item.input) {
+            badges.push(`<span class="input-badge">${escapeHtml(item.input)}</span>`);
+        }
+        badges.push(`<span class="type-badge">${escapeHtml(item.type)}</span>`);
+        if (item.status && item.status !== 'publish') {
+            badges.push(`<span class="status-badge">${escapeHtml(item.status_label || item.status)}</span>`);
+        }
+        if (item.stock_status) {
+            const stockClass = ['instock', 'outofstock', 'onbackorder'].includes(item.stock_status)
+                ? `is-${item.stock_status}`
+                : 'is-onbackorder';
+            badges.push(`<span class="stock-badge ${stockClass}">${escapeHtml(item.stock_label || item.stock_status)}</span>`);
+        }
+        if (item.sku && item.sku !== '-') {
+            badges.push(`<span class="sku-badge">SKU: ${escapeHtml(item.sku)}</span>`);
+        }
+        return badges.join(' ');
+    };
+
+    const renderSearchPagination = (meta) => {
+        const wrap = $('#fsdm-search-pagination');
+        if (!wrap.length) return;
+
+        if (!meta || meta.total_pages <= 1) {
+            wrap.hide().empty();
+            return;
+        }
+
+        const pageLabel = escapeHtml(fsdm_vars.strings.page || 'Page');
+        const ofLabel = escapeHtml(fsdm_vars.strings.of || 'of');
+        const prevLabel = escapeHtml(fsdm_vars.strings.prev || 'Previous');
+        const nextLabel = escapeHtml(fsdm_vars.strings.next || 'Next');
+        const prevDisabled = meta.page <= 1 ? 'disabled' : '';
+        const nextDisabled = meta.page >= meta.total_pages ? 'disabled' : '';
+
+        wrap.html(`
+            <span class="fsdm-pagination-info">${pageLabel} ${meta.page} ${ofLabel} ${meta.total_pages}</span>
+            <div class="fsdm-pagination-buttons">
+                <button type="button" class="button fsdm-page-btn" data-page="${meta.page - 1}" ${prevDisabled}>&laquo; ${prevLabel}</button>
+                <button type="button" class="button fsdm-page-btn" data-page="${meta.page + 1}" ${nextDisabled}>${nextLabel} &raquo;</button>
+            </div>
+        `).show();
+    };
+
+    const renderSearchResults = (data) => {
+        const payload = Array.isArray(data)
+            ? { mode: 'term', items: data, total: data.length, page: 1, per_page: Math.max(1, data.length), total_pages: 1, truncated: false, cap: 500 }
+            : (data || { mode: 'term', items: [], total: 0, page: 1, per_page: 50, total_pages: 1, truncated: false, cap: 500 });
+
+        const rows = Array.isArray(payload.items) ? payload.items : [];
+        const total = Number(payload.total) || rows.length;
+        const page = Number(payload.page) || 1;
+        const perPage = Number(payload.per_page) || 50;
+        const totalPages = Number(payload.total_pages) || 1;
+
+        $('#res-wrap').show();
+        $('#match-results').empty();
+
+        const previewNotice = $('#fsdm-preview-notice');
+        if (previewNotice.length) {
+            if (payload.truncated) {
+                const tpl = fsdm_vars.strings.preview_cap_notice || 'Preview is limited to the first %d matching items.';
+                previewNotice.text(tpl.replace('%d', String(payload.cap || 500))).show();
+            } else {
+                previewNotice.hide().empty();
+            }
+        }
+
+        if (payload.mode === 'filter' && rows.length > 0) {
+            const start = ((page - 1) * perPage) + 1;
+            const end = start + rows.length - 1;
+            const totalSuffix = payload.truncated ? '+' : '';
+            const showingStr = fsdm_vars.strings.showing_range || 'Showing';
+            const ofStr = fsdm_vars.strings.of || 'of';
+            const foundStr = fsdm_vars.strings.found_items || 'item(s) matched.';
+            $('#fsdm-result-summary').text(`${showingStr} ${start}–${end} ${ofStr} ${total}${totalSuffix} (${foundStr})`);
+        } else {
+            $('#fsdm-result-summary').text(`${rows.length} ${fsdm_vars.strings.found_items || 'item(s) matched.'}`);
+        }
+
+        if (rows.length === 0) {
+            $('#check-all').prop('checked', false);
+            $('#match-results').append(`<tr><td colspan="5">${escapeHtml(fsdm_vars.strings.no_results || 'No results found.')}</td></tr>`);
+            renderSearchPagination(null);
+            return;
+        }
+
+        $('#check-all').prop('checked', true);
+
+        rows.forEach(item => {
+            let trHtml = '';
+            if (Array.isArray(item.translations) && item.translations.length > 0) {
+                trHtml = `<div class="tr-box"><strong>${escapeHtml(fsdm_vars.strings.translations || 'Translations')}:</strong>`;
+                item.translations.forEach(tr => {
+                    const safeTrId = escapeHtml(tr.id);
+                    const safeTrTitle = escapeHtml(tr.title);
+                    const safeTrLang = escapeHtml(tr.lang);
+                    const safeTrUrl = escapeHtml(tr.target_url);
+                    const trEditInput = `<input type="url" class="fsdm-tr-url" data-id="${safeTrId}" value="${safeTrUrl}" placeholder="https://...">`;
+                    trHtml += `<div class="fsdm-tr-item">
+                        <label><input type="checkbox" class="fsdm-tr-check" data-id="${safeTrId}" data-title="${safeTrTitle}" checked> <span class="input-badge is-lang">${safeTrLang}</span> ${safeTrTitle}</label>
+                        ${trEditInput}
+                    </div>`;
+                });
+                trHtml += `</div>`;
+            }
+
+            const safeId = escapeHtml(item.id);
+            const safeTitle = escapeHtml(item.title);
+            const safeThumb = escapeHtml(item.thumb);
+            const safePermalink = escapeHtml(item.permalink);
+            const safeTargetUrl = escapeHtml(item.target_url);
+            const safeTargetName = escapeHtml(item.target_name);
+
+            const thumbHtml = item.thumb
+                ? `<img src="${safeThumb}" alt="" class="fsdm-row-thumb" />`
+                : `<span class="fsdm-row-thumb fsdm-row-thumb-empty dashicons dashicons-admin-page" aria-hidden="true"></span>`;
+
+            $('#match-results').append(`
+                <tr data-id="${safeId}" data-title="${safeTitle}" class="fsdm-item-row">
+                    <td><input type="checkbox" class="fsdm-main-check" checked data-id="${safeId}" data-title="${safeTitle}"></td>
+                    <td>
+                        <div class="fsdm-item-cell">
+                            ${thumbHtml}
+                            <div>
+                                <div class="fsdm-item-meta">
+                                    ${buildBadgeHtml(item)}
+                                    <a href="${safePermalink}" target="_blank" rel="noopener noreferrer"><strong>${safeTitle}</strong></a>
+                                </div>
+                                ${trHtml}
+                            </div>
+                        </div>
+                    </td>
+                    <td>
+                        <input type="url" class="fsdm-main-url fsdm-url-input" value="${safeTargetUrl}" placeholder="https://..." />
+                        <div class="fsdm-target-hint">${escapeHtml(fsdm_vars.strings.currently || 'Currently:')} <a href="${safeTargetUrl}" target="_blank" rel="noopener noreferrer">${safeTargetName}</a></div>
+                    </td>
+                    <td><input type="checkbox" class="fsdm-redir-check" checked title="${escapeHtml(fsdm_vars.strings.apply_redirect || 'Apply Redirect?')}"></td>
+                    <td>
+                        <div class="fsdm-row-actions">
+                            <button type="button" class="button sdm-action-btn" data-action="trash">${escapeHtml(fsdm_vars.strings.trash || 'Trash')}</button>
+                            <button type="button" class="button sdm-action-btn fsdm-btn-danger-outline" data-action="delete">${escapeHtml(fsdm_vars.strings.delete_perm || 'Force Delete')}</button>
+                        </div>
+                    </td>
+                </tr>`);
+        });
+
+        renderSearchPagination({ page, total_pages: totalPages });
+    };
+
+    const executeSearch = (params, page = 1) => {
+        if (!params) return;
+
+        $('#btn-match, .fsdm-page-btn').prop('disabled', true);
+        $('.fsdm-loader').addClass('is-active');
+
+        $.post(fsdm_vars.ajaxurl, {
+            action: 'fsdm_match_items',
+            list: params.list,
+            mode: params.mode,
+            match_type: params.match_type,
+            lang: params.lang,
+            post_types: params.post_types,
+            media: params.media,
+            status: params.status,
+            date_from: params.date_from,
+            date_to: params.date_to,
+            stock_status: params.stock_status,
+            page: page,
+            per_page: params.per_page,
+            security: fsdm_vars.nonce
+        }, function (res) {
+            $('.fsdm-loader').removeClass('is-active');
+            $('#btn-match').prop('disabled', false);
+
+            if (res && res.success) {
+                renderSearchResults(res.data);
+            } else {
+                $('.fsdm-page-btn').prop('disabled', false);
+                const msg = (res && typeof res.data === 'string') ? res.data : (fsdm_vars.strings.action_failed || 'Action failed.');
+                alert(msg);
+            }
+        }).fail(function () {
+            $('.fsdm-loader').removeClass('is-active');
+            $('#btn-match, .fsdm-page-btn').prop('disabled', false);
+            alert(fsdm_vars.strings.request_failed || 'Request failed. Please check your connection and try again.');
+        });
+    };
+
     $('#btn-match').click(function () {
         const inputVal = $('#fsdm-input').val().trim();
-        if (inputVal.length < 3) {
-            alert(fsdm_vars.strings.min_length || 'Please enter at least 3 characters.');
+        if (inputVal.length > 0 && inputVal.length < 3) {
+            alert(fsdm_vars.strings.min_length || 'Please enter at least 3 characters per line, or leave empty to search using filters.');
             return;
         }
 
@@ -52,12 +255,8 @@ jQuery(document).ready(function ($) {
             return;
         }
 
-        const btn = $(this);
-        btn.prop('disabled', true);
-        $('.fsdm-loader').addClass('is-active');
-
-        $.post(fsdm_vars.ajaxurl, {
-            action: 'fsdm_match_items',
+        const hasProduct = selectedPostTypes.includes('product');
+        activeSearchParams = {
             list: inputVal,
             mode: $('input[name="fsdm_mode"]:checked').val(),
             match_type: $('input[name="fsdm_match_type"]:checked').val(),
@@ -67,100 +266,17 @@ jQuery(document).ready(function ($) {
             status: $('#fsdm-status').length ? $('#fsdm-status').val() : 'any',
             date_from: $('#fsdm-date-from').length ? $('#fsdm-date-from').val() : '',
             date_to: $('#fsdm-date-to').length ? $('#fsdm-date-to').val() : '',
-            security: fsdm_vars.nonce
-        }, function (res) {
-            $('.fsdm-loader').removeClass('is-active');
-            btn.prop('disabled', false);
+            stock_status: (hasProduct && $('#fsdm-stock-status').length) ? ($('#fsdm-stock-status').val() || '') : '',
+            per_page: 50
+        };
 
-            if (res && res.success) {
-                $('#res-wrap').show();
-                $('#match-results').empty();
+        executeSearch(activeSearchParams, 1);
+    });
 
-                const rows = Array.isArray(res.data) ? res.data : [];
-                $('#fsdm-result-summary').text(`${rows.length} ${fsdm_vars.strings.found_items || 'item(s) matched.'}`);
-
-                if (rows.length === 0) {
-                    $('#check-all').prop('checked', false);
-                    $('#match-results').append(`<tr><td colspan="5">${escapeHtml(fsdm_vars.strings.no_results || 'No results found.')}</td></tr>`);
-                    return;
-                }
-
-                $('#check-all').prop('checked', true);
-
-                rows.forEach(item => {
-                    let trHtml = '';
-                    if (Array.isArray(item.translations) && item.translations.length > 0) {
-                        trHtml = `<div class="tr-box"><strong>${escapeHtml(fsdm_vars.strings.translations || 'Translations')}:</strong>`;
-                        item.translations.forEach(tr => {
-                            const safeTrId = escapeHtml(tr.id);
-                            const safeTrTitle = escapeHtml(tr.title);
-                            const safeTrLang = escapeHtml(tr.lang);
-                            const safeTrUrl = escapeHtml(tr.target_url);
-                            const trEditInput = `<input type="url" class="fsdm-tr-url" data-id="${safeTrId}" value="${safeTrUrl}" placeholder="https://...">`;
-                            trHtml += `<div class="fsdm-tr-item">
-                                <label><input type="checkbox" class="fsdm-tr-check" data-id="${safeTrId}" data-title="${safeTrTitle}" checked> <span class="input-badge is-lang">${safeTrLang}</span> ${safeTrTitle}</label>
-                                ${trEditInput}
-                            </div>`;
-                        });
-                        trHtml += `</div>`;
-                    }
-
-                    const safeId = escapeHtml(item.id);
-                    const safeTitle = escapeHtml(item.title);
-                    const safeInput = escapeHtml(item.input);
-                    const safeType = escapeHtml(item.type);
-                    const safeSku = escapeHtml(item.sku);
-                    const safeThumb = escapeHtml(item.thumb);
-                    const safePermalink = escapeHtml(item.permalink);
-                    const safeTargetUrl = escapeHtml(item.target_url);
-                    const safeTargetName = escapeHtml(item.target_name);
-
-                    const thumbHtml = item.thumb
-                        ? `<img src="${safeThumb}" alt="" class="fsdm-row-thumb" />`
-                        : `<span class="fsdm-row-thumb fsdm-row-thumb-empty dashicons dashicons-admin-page" aria-hidden="true"></span>`;
-                    const skuHtml = (item.sku && item.sku !== '-')
-                        ? `<span class="sku-badge">SKU: ${safeSku}</span>`
-                        : '';
-
-                    $('#match-results').append(`
-                        <tr data-id="${safeId}" data-title="${safeTitle}" class="fsdm-item-row">
-                            <td><input type="checkbox" class="fsdm-main-check" checked data-id="${safeId}" data-title="${safeTitle}"></td>
-                            <td>
-                                <div class="fsdm-item-cell">
-                                    ${thumbHtml}
-                                    <div>
-                                        <div class="fsdm-item-meta">
-                                            <span class="input-badge">${safeInput}</span>
-                                            <span class="type-badge">${safeType}</span>
-                                            ${skuHtml}
-                                            <a href="${safePermalink}" target="_blank" rel="noopener noreferrer"><strong>${safeTitle}</strong></a>
-                                        </div>
-                                        ${trHtml}
-                                    </div>
-                                </div>
-                            </td>
-                            <td>
-                                <input type="url" class="fsdm-main-url fsdm-url-input" value="${safeTargetUrl}" placeholder="https://..." />
-                                <div class="fsdm-target-hint">${escapeHtml(fsdm_vars.strings.currently || 'Currently:')} <a href="${safeTargetUrl}" target="_blank" rel="noopener noreferrer">${safeTargetName}</a></div>
-                            </td>
-                            <td><input type="checkbox" class="fsdm-redir-check" checked title="${escapeHtml(fsdm_vars.strings.apply_redirect || 'Apply Redirect?')}"></td>
-                            <td>
-                                <div class="fsdm-row-actions">
-                                    <button type="button" class="button sdm-action-btn" data-action="trash">${escapeHtml(fsdm_vars.strings.trash || 'Trash')}</button>
-                                    <button type="button" class="button sdm-action-btn fsdm-btn-danger-outline" data-action="delete">${escapeHtml(fsdm_vars.strings.delete_perm || 'Force Delete')}</button>
-                                </div>
-                            </td>
-                        </tr>`);
-                });
-            } else {
-                const msg = (res && typeof res.data === 'string') ? res.data : (fsdm_vars.strings.action_failed || 'Action failed.');
-                alert(msg);
-            }
-        }).fail(function () {
-            $('.fsdm-loader').removeClass('is-active');
-            btn.prop('disabled', false);
-            alert(fsdm_vars.strings.request_failed || 'Request failed. Please check your connection and try again.');
-        });
+    $(document).on('click', '.fsdm-page-btn', function () {
+        const targetPage = parseInt($(this).data('page'), 10);
+        if (!targetPage || targetPage < 1 || !activeSearchParams) return;
+        executeSearch(activeSearchParams, targetPage);
     });
 
     // Handle "Check All" toggle
