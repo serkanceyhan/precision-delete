@@ -53,6 +53,7 @@ class Plugin {
         add_action('wp_ajax_fsdm_get_items_by_id', [$plugin_ajax, 'get_items_by_id']);
         add_action('wp_ajax_fsdm_save_redirect', [$plugin_ajax, 'save_redirect']);
         add_action('wp_ajax_fsdm_delete_redirects', [$plugin_ajax, 'delete_redirects']);
+        add_action('wp_ajax_fsdm_review_action', [$plugin_ajax, 'handle_review_action']);
 
         $cart_ui = new CartUI();
         add_action('admin_init', [$cart_ui, 'init']);

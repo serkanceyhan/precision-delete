@@ -878,4 +878,28 @@ jQuery(document).ready(function ($) {
         });
     }
 
+    // ==========================================
+    // Review Notice Dismiss / Snooze Handler
+    // ==========================================
+    $(document).on('click', '.fsdm-review-action', function (e) {
+        const btn = $(this);
+        const reviewAction = btn.data('review-action');
+        if (!reviewAction) return;
+
+        if (!btn.is('a')) {
+            e.preventDefault();
+        }
+
+        const notice = $('#fsdm-review-notice');
+        notice.fadeOut(180, function () {
+            $(this).remove();
+        });
+
+        $.post(fsdm_vars.ajaxurl, {
+            action: 'fsdm_review_action',
+            review_action: reviewAction,
+            security: fsdm_vars.nonce
+        });
+    });
+
 });

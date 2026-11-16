@@ -15,3 +15,7 @@ if (!defined('WP_UNINSTALL_PLUGIN')) {
 delete_option('fsdm_redirect_map');
 delete_option('fsdm_delete_history');
 delete_option('fsdm_access_capability');
+
+// Clean up per-user review notice metadata
+delete_metadata('user', 0, 'fsdm_review_notice_state', '', true);
+delete_metadata('user', 0, 'fsdm_review_notice_until', '', true);

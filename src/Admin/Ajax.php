@@ -794,4 +794,35 @@ class Ajax {
 
         wp_send_json_success(['removed' => $removed]);
     }
+
+    public function handle_review_action() {
+        check_ajax_referer('fsdm_nonce', 'security');
+
+        if (!current_user_can('fsdm_use_plugin')) {
+            wp_send_json_error(__('Unauthorized', 'flux360-precision-delete'));
+        }
+
+        $user_id = get_current_user_id();
+        if (!$user_id) {
+            wp_send_json_error(__('Unauthorized', 'flux360-precision-delete'));
+        }
+
+        $action_raw = isset($_POST['review_action']) ? wp_unslash($_POST['review_action']) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+        $review_action = sanitize_key($action_raw);
+
+        if ('dismiss' === $review_action) {
+            update_user_meta($user_id, 'fsdm_review_notice_state', 'dismissed');
+            delete_user_meta($user_id, 'fsdm_review_notice_until');
+            wp_send_json_success(['state' => 'dismissed']);
+        }
+
+        if ('snooze' === $review_action) {
+            $until = time() + (14 * DAY_IN_SECONDS);
+            update_user_meta($user_id, 'fsdm_review_notice_until', $until);
+            delete_user_meta($user_id, 'fsdm_review_notice_state');
+            wp_send_json_success(['state' => 'snoozed', 'until' => $until]);
+        }
+
+        wp_send_json_error(__('Invalid review action.', 'flux360-precision-delete'));
+    }
 }

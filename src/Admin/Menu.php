@@ -111,5 +111,63 @@ class Menu {
             </nav>
         </div>
         <?php
+        self::render_review_notice();
+    }
+
+    /**
+     * Render a non-intrusive WordPress.org review request on plugin pages after meaningful usage.
+     *
+     * @return void
+     */
+    private static function render_review_notice() {
+        $user_id = get_current_user_id();
+        if (!$user_id || !current_user_can('fsdm_use_plugin')) {
+            return;
+        }
+
+        if ('dismissed' === get_user_meta($user_id, 'fsdm_review_notice_state', true)) {
+            return;
+        }
+
+        $snooze_until = intval(get_user_meta($user_id, 'fsdm_review_notice_until', true));
+        if ($snooze_until > time()) {
+            return;
+        }
+
+        $history   = get_option('fsdm_delete_history', []);
+        $redirects = get_option('fsdm_redirect_map', []);
+        $usage     = (is_array($history) ? count($history) : 0) + (is_array($redirects) ? count($redirects) : 0);
+        if ($usage < 3) {
+            return;
+        }
+
+        $review_url = 'https://wordpress.org/support/plugin/flux360-precision-delete/reviews/#new-post';
+        ?>
+        <div id="fsdm-review-notice" class="fsdm-review-notice" role="region" aria-label="<?php esc_attr_e('Plugin Feedback', 'flux360-precision-delete'); ?>">
+            <div class="fsdm-review-notice-content">
+                <span class="dashicons dashicons-star-filled fsdm-review-icon" aria-hidden="true"></span>
+                <p>
+                    <?php
+                    printf(
+                        /* translators: %s: plugin name */
+                        esc_html__('Finding %s helpful for cleaning up content and protecting SEO with 301 redirects? Please consider leaving an honest review on WordPress.org — it helps others discover the plugin and keeps it 100%% free.', 'flux360-precision-delete'),
+                        '<strong>' . esc_html__('Precision Delete', 'flux360-precision-delete') . '</strong>'
+                    );
+                    ?>
+                </p>
+            </div>
+            <div class="fsdm-review-notice-actions">
+                <a href="<?php echo esc_url($review_url); ?>" target="_blank" rel="noopener noreferrer" class="button button-primary fsdm-review-action" data-review-action="dismiss">
+                    <?php esc_html_e('Leave a Review', 'flux360-precision-delete'); ?>
+                </a>
+                <button type="button" class="button button-secondary fsdm-review-action" data-review-action="snooze">
+                    <?php esc_html_e('Remind Me Later', 'flux360-precision-delete'); ?>
+                </button>
+                <button type="button" class="button button-link fsdm-review-action" data-review-action="dismiss">
+                    <?php esc_html_e('Already Reviewed', 'flux360-precision-delete'); ?>
+                </button>
+            </div>
+        </div>
+        <?php
     }
 }
