@@ -35,6 +35,87 @@ class Query {
     }
 
     /**
+     * Return supported WooCommerce stock status options (key => localized label).
+     *
+     * @return array
+     */
+    public static function get_stock_status_options() {
+        if (function_exists('wc_get_product_stock_status_options')) {
+            $options = wc_get_product_stock_status_options();
+            if (is_array($options) && !empty($options)) {
+                return $options;
+            }
+        }
+
+        return [
+            'instock'     => __('In Stock', 'flux360-precision-delete'),
+            'outofstock'  => __('Out of Stock', 'flux360-precision-delete'),
+            'onbackorder' => __('On Backorder', 'flux360-precision-delete'),
+        ];
+    }
+
+    /**
+     * Sanitize search filter inputs consistently across term and filter-only queries.
+     *
+     * @param array $filters Raw filters.
+     * @return array
+     */
+    private function normalize_filters($filters) {
+        $allowed_stocks = array_keys(self::get_stock_status_options());
+        $raw_stock = isset($filters['stock_status']) ? sanitize_key($filters['stock_status']) : '';
+
+        return [
+            'status'       => isset($filters['status']) ? sanitize_key($filters['status']) : '',
+            'date_from'    => isset($filters['date_from']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $filters['date_from']) ? $filters['date_from'] : '',
+            'date_to'      => isset($filters['date_to']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $filters['date_to']) ? $filters['date_to'] : '',
+            'stock_status' => in_array($raw_stock, $allowed_stocks, true) ? $raw_stock : '',
+        ];
+    }
+
+    /**
+     * Build parameterized WHERE fragments and arguments for post type, status, date, and stock status.
+     *
+     * @param array $post_types Sanitized post type slugs.
+     * @param array $filters Normalized filter array.
+     * @return array ['where_sql' => string, 'args' => array]
+     */
+    private function build_filter_clauses($post_types, $filters) {
+        global $wpdb;
+
+        $type_placeholders = implode(',', array_fill(0, count($post_types), '%s'));
+        $where_sql = "p.post_type IN ($type_placeholders)";
+        $args = $post_types;
+
+        if (!empty($filters['status']) && 'any' !== $filters['status']) {
+            $where_sql .= ' AND p.post_status = %s';
+            $args[] = $filters['status'];
+        } else {
+            $where_sql .= " AND p.post_status NOT IN ('trash', 'auto-draft')";
+        }
+
+        if (!empty($filters['date_from'])) {
+            $where_sql .= ' AND p.post_date >= %s';
+            $args[] = $filters['date_from'] . ' 00:00:00';
+        }
+
+        if (!empty($filters['date_to'])) {
+            $where_sql .= ' AND p.post_date <= %s';
+            $args[] = $filters['date_to'] . ' 23:59:59';
+        }
+
+        if (!empty($filters['stock_status'])) {
+            // EXISTS prevents duplicate rows if multiple _stock_status postmeta entries exist.
+            $where_sql .= " AND EXISTS (SELECT 1 FROM {$wpdb->postmeta} pm_stock WHERE pm_stock.post_id = p.ID AND pm_stock.meta_key = '_stock_status' AND pm_stock.meta_value = %s)";
+            $args[] = $filters['stock_status'];
+        }
+
+        return [
+            'where_sql' => $where_sql,
+            'args'      => $args,
+        ];
+    }
+
+    /**
      * Search for posts based on criteria.
      *
      * @param string $term Search term.
@@ -42,7 +123,7 @@ class Query {
      * @param string $match_type 'exact', 'starts', or 'contains'.
      * @param array  $post_types List of post types.
      * @param int    $limit Max results.
-     * @param array  $filters Optional filters: ['status' => string, 'date_from' => 'Y-m-d', 'date_to' => 'Y-m-d'].
+     * @param array  $filters Optional filters: ['status', 'date_from', 'date_to', 'stock_status'].
      * @return array List of matched Post IDs.
      */
     public function search($term, $mode, $match_type, $post_types, $limit = 500, $filters = []) {
@@ -54,9 +135,7 @@ class Query {
         }
 
         $limit = max(1, min(1000, intval($limit)));
-        $status = isset($filters['status']) ? sanitize_key($filters['status']) : '';
-        $date_from = isset($filters['date_from']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $filters['date_from']) ? $filters['date_from'] : '';
-        $date_to = isset($filters['date_to']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $filters['date_to']) ? $filters['date_to'] : '';
+        $normalized = $this->normalize_filters($filters);
 
         $matched_ids = [];
 
@@ -64,7 +143,9 @@ class Query {
         $cache_salt = self::get_cache_salt();
         $cache_key = 'fsdm_search_' . md5(
             $cache_salt . '|' . $term . '|' . $mode . '|' . $match_type . '|' .
-            wp_json_encode($post_types) . '|' . $limit . '|' . $status . '|' . $date_from . '|' . $date_to
+            wp_json_encode($post_types) . '|' . $limit . '|' .
+            $normalized['status'] . '|' . $normalized['date_from'] . '|' .
+            $normalized['date_to'] . '|' . $normalized['stock_status']
         );
         $cache_group = 'smart_delete_manager';
         $cached_results = wp_cache_get($cache_key, $cache_group);
@@ -73,28 +154,7 @@ class Query {
             return $cached_results;
         }
 
-        $type_placeholders = implode(',', array_fill(0, count($post_types), '%s'));
-
-        // Build optional status and date clauses (parameterized)
-        $extra_where_p = '';
-        $extra_args = [];
-
-        if (!empty($status) && 'any' !== $status) {
-            $extra_where_p .= ' AND p.post_status = %s';
-            $extra_args[] = $status;
-        } else {
-            $extra_where_p .= " AND p.post_status NOT IN ('trash', 'auto-draft')";
-        }
-
-        if (!empty($date_from)) {
-            $extra_where_p .= ' AND p.post_date >= %s';
-            $extra_args[] = $date_from . ' 00:00:00';
-        }
-
-        if (!empty($date_to)) {
-            $extra_where_p .= ' AND p.post_date <= %s';
-            $extra_args[] = $date_to . ' 23:59:59';
-        }
+        $clauses = $this->build_filter_clauses($post_types, $normalized);
 
         // SKU Search (joined with wp_posts to exclude trashed/auto-draft items and respect selected post types)
         if ($mode === 'sku' || $mode === 'auto') {
@@ -108,7 +168,7 @@ class Query {
                 $sku_value = '%' . $wpdb->esc_like($term) . '%';
             }
 
-            $sku_args = array_merge([$sku_value], $post_types, $extra_args, [$limit]);
+            $sku_args = array_merge([$sku_value], $clauses['args'], [$limit]);
 
             // phpcs:disable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
             // phpcs:disable WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber
@@ -117,8 +177,8 @@ class Query {
                         INNER JOIN {$wpdb->posts} p ON p.ID = pm.post_id
                         WHERE pm.meta_key = '_sku'
                           AND pm.meta_value " . ($sku_operator === '=' ? '= %s' : 'LIKE %s') . "
-                          AND p.post_type IN ($type_placeholders)
-                          {$extra_where_p}
+                          AND {$clauses['where_sql']}
+                        ORDER BY p.ID DESC
                         LIMIT %d";
             $sku_matches = $wpdb->get_col($wpdb->prepare($sku_sql, $sku_args));
             // phpcs:enable
@@ -143,15 +203,15 @@ class Query {
                 ? $term
                 : ($match_type === 'starts' ? $wpdb->esc_like($term) . '%' : '%' . $wpdb->esc_like($term) . '%');
 
-            $args = array_merge([$name_term], $post_types, $extra_args, [$remaining_limit]);
+            $args = array_merge([$name_term], $clauses['args'], [$remaining_limit]);
 
             // phpcs:disable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
             // phpcs:disable WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber
             $name_sql = "SELECT p.ID
                          FROM {$wpdb->posts} p
                          WHERE p.post_title " . ($match_type === 'exact' ? '= %s' : 'LIKE %s') . "
-                           AND p.post_type IN ($type_placeholders)
-                           {$extra_where_p}
+                           AND {$clauses['where_sql']}
+                         ORDER BY p.ID DESC
                          LIMIT %d";
             $name_matches = $wpdb->get_col($wpdb->prepare($name_sql, $args));
             // phpcs:enable
@@ -163,6 +223,57 @@ class Query {
 
         $final_ids = array_values(array_unique($matched_ids));
         wp_cache_set($cache_key, $final_ids, $cache_group, 300); // Cache for 5 minutes
+
+        return $final_ids;
+    }
+
+    /**
+     * Search posts strictly by filters (status, date range, WooCommerce stock status) without requiring a search term.
+     *
+     * @param array $post_types List of post types.
+     * @param array $filters Optional filters: ['status', 'date_from', 'date_to', 'stock_status'].
+     * @param int   $limit Max candidate IDs to return (capped safely).
+     * @return array List of matched Post IDs ordered newest first.
+     */
+    public function search_by_filters($post_types, $filters = [], $limit = 501) {
+        global $wpdb;
+
+        $post_types = array_values(array_filter(array_map('sanitize_key', (array) $post_types)));
+        if (empty($post_types)) {
+            return [];
+        }
+
+        $limit = max(1, min(2001, intval($limit)));
+        $normalized = $this->normalize_filters($filters);
+
+        $cache_salt = self::get_cache_salt();
+        $cache_key = 'fsdm_filter_search_' . md5(
+            $cache_salt . '|' . wp_json_encode($post_types) . '|' . $limit . '|' .
+            $normalized['status'] . '|' . $normalized['date_from'] . '|' .
+            $normalized['date_to'] . '|' . $normalized['stock_status']
+        );
+        $cache_group = 'smart_delete_manager';
+        $cached_results = wp_cache_get($cache_key, $cache_group);
+
+        if (false !== $cached_results && is_array($cached_results)) {
+            return $cached_results;
+        }
+
+        $clauses = $this->build_filter_clauses($post_types, $normalized);
+        $args = array_merge($clauses['args'], [$limit]);
+
+        // phpcs:disable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
+        // phpcs:disable WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber
+        $sql = "SELECT p.ID
+                FROM {$wpdb->posts} p
+                WHERE {$clauses['where_sql']}
+                ORDER BY p.ID DESC
+                LIMIT %d";
+        $matched_ids = $wpdb->get_col($wpdb->prepare($sql, $args));
+        // phpcs:enable
+
+        $final_ids = !empty($matched_ids) ? array_values(array_unique(array_map('intval', $matched_ids))) : [];
+        wp_cache_set($cache_key, $final_ids, $cache_group, 300);
 
         return $final_ids;
     }

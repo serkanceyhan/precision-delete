@@ -625,3 +625,130 @@
     padding: 4px 8px;
     font-size: 12px;
 }
+
+.is-hidden {
+    display: none !important;
+}
+
+.status-badge,
+.stock-badge {
+    display: inline-block;
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+}
+
+.status-badge {
+    background: #fef8ee;
+    color: #8a5300;
+    border: 1px solid #f0c33c;
+}
+
+.stock-badge.is-instock {
+    background: #edfaef;
+    color: #1e6b34;
+    border: 1px solid #b8e6c1;
+}
+
+.stock-badge.is-outofstock {
+    background: #fcf0f1;
+    color: #9e2425;
+    border: 1px solid #f2b6b7;
+}
+
+.stock-badge.is-onbackorder {
+    background: #fff8e5;
+    color: #8a5300;
+    border: 1px solid #f0c33c;
+}
+
+.fsdm-inline-notice {
+    background: #fff8e5;
+    border: 1px solid #f0c33c;
+    border-left: 4px solid #dba617;
+    border-radius: 4px;
+    padding: 10px 14px;
+    margin-bottom: 14px;
+    font-size: 13px;
+    color: #1d2327;
+}
+
+.fsdm-pagination {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid #e2e4e7;
+}
+
+.fsdm-pagination-info {
+    font-size: 13px;
+    color: #50575e;
+    font-weight: 500;
+}
+
+.fsdm-pagination-buttons {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.fsdm-review-notice {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px 18px;
+    background: #fff;
+    border: 1px solid #dcdcde;
+    border-left: 4px solid #2271b1;
+    border-radius: 6px;
+    padding: 12px 16px;
+    margin-bottom: 18px;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+.fsdm-review-notice-content {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex: 1 1 380px;
+}
+
+.fsdm-review-icon {
+    color: #dba617;
+    font-size: 20px;
+    width: 20px;
+    height: 20px;
+    flex-shrink: 0;
+}
+
+.fsdm-review-notice-content p {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.5;
+    color: #1d2327;
+}
+
+.fsdm-review-notice-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.fsdm-review-notice-actions .button-link {
+    text-decoration: none;
+    color: #50575e;
+}
+
+.fsdm-review-notice-actions .button-link:hover {
+    color: #1d2327;
+}
+

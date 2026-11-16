@@ -10,6 +10,115 @@ if (!defined('ABSPATH')) {
 
 class Ajax {
 
+    /**
+     * Resolve WPML or Polylang language code for a post ID.
+     *
+     * @param int    $post_id Post ID.
+     * @param string $post_type Post type.
+     * @return string
+     */
+    private function get_item_language($post_id, $post_type) {
+        if (defined('ICL_SITEPRESS_VERSION')) {
+            $lang = apply_filters('wpml_element_language_code', null, ['element_id' => $post_id, 'element_type' => 'post_' . $post_type]); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
+            return $lang ? (string) $lang : '';
+        }
+        if (function_exists('pll_get_post_language')) {
+            $lang = pll_get_post_language($post_id);
+            return $lang ? (string) $lang : '';
+        }
+        return '';
+    }
+
+    /**
+     * Validate language filter and translation group deduplication for a matched ID.
+     *
+     * @param int    $id Post ID.
+     * @param string $post_type Post type slug.
+     * @param string $filter_lang Optional language code filter.
+     * @param array  $processed_trids Translation group tracking array (by ref).
+     * @param array  $found_ids Seen post IDs array (by ref).
+     * @return bool
+     */
+    private function is_item_eligible($id, $post_type, $filter_lang, &$processed_trids, &$found_ids) {
+        if (!$id || in_array($id, $found_ids, true)) {
+            return false;
+        }
+
+        if (!empty($filter_lang)) {
+            $item_lang = $this->get_item_language($id, $post_type);
+            if ($item_lang && $item_lang !== $filter_lang) {
+                return false;
+            }
+        }
+
+        $trid = $this->get_translation_group_id($id, $post_type);
+        if (null !== $trid) {
+            if (in_array($trid, $processed_trids, true)) {
+                return false;
+            }
+            $processed_trids[] = $trid;
+        }
+
+        $found_ids[] = $id;
+        return true;
+    }
+
+    /**
+     * Format a matched post row for the admin search table response.
+     *
+     * @param int    $id Post ID.
+     * @param string $input_label Matched input term (empty for filter-only results).
+     * @param array  $stock_labels Stock status label lookup map.
+     * @param array  $found_ids Seen post IDs array (by ref).
+     * @return array|null
+     */
+    private function format_matched_item($id, $input_label, $stock_labels, &$found_ids) {
+        $post_type = get_post_type($id);
+        if (!$post_type) {
+            return null;
+        }
+
+        $redirect_info = $this->resolve_default_redirect($id, $post_type);
+        $translations  = $this->get_post_translations($id);
+        foreach ($translations as $tr) {
+            $found_ids[] = intval($tr['id']);
+        }
+
+        $thumb = ($post_type === 'attachment')
+            ? wp_get_attachment_image_url($id, [40, 40])
+            : get_the_post_thumbnail_url($id, [40, 40]);
+
+        $post_status  = get_post_status($id);
+        $status_obj   = $post_status ? get_post_status_object($post_status) : null;
+        $status_label = ($status_obj && !empty($status_obj->label)) ? $status_obj->label : (string) $post_status;
+
+        $stock_status = '';
+        $stock_label  = '';
+        if ('product' === $post_type) {
+            $stock_status = (string) get_post_meta($id, '_stock_status', true);
+            if ($stock_status && isset($stock_labels[$stock_status])) {
+                $stock_label = $stock_labels[$stock_status];
+            }
+        }
+
+        return [
+            'id'           => $id,
+            'input'        => $input_label,
+            'title'        => get_the_title($id),
+            'type'         => $post_type,
+            'status'       => $post_status ? (string) $post_status : '',
+            'status_label' => $status_label,
+            'stock_status' => $stock_status,
+            'stock_label'  => $stock_label,
+            'permalink'    => get_permalink($id),
+            'thumb'        => $thumb ? $thumb : '',
+            'target_name'  => $redirect_info['name'],
+            'target_url'   => $redirect_info['url'],
+            'sku'          => get_post_meta($id, '_sku', true) ?: '-',
+            'translations' => $translations,
+        ];
+    }
+
     public function handle_match() {
         check_ajax_referer('fsdm_nonce', 'security');
 
@@ -20,7 +129,8 @@ class Ajax {
         // Processing inputs with strict unslash and validation
         $list_raw = isset($_POST['list']) ? wp_unslash($_POST['list']) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
         $list_string = sanitize_textarea_field($list_raw);
-        $lines = array_filter(array_map('trim', explode("\n", $list_string)));
+        $is_filter_only = ('' === trim($list_string));
+        $lines = $is_filter_only ? [] : array_values(array_filter(array_map('trim', explode("\n", $list_string))));
 
         $mode_raw = isset($_POST['mode']) ? wp_unslash($_POST['mode']) : 'auto'; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
         $mode = sanitize_text_field($mode_raw);
@@ -54,21 +164,89 @@ class Ajax {
             $post_types[] = 'attachment';
         }
 
-        // Optional status and date range filters
+        // Optional status, date range, and WooCommerce stock status filters
         $status_raw = isset($_POST['status']) ? wp_unslash($_POST['status']) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
         $date_from_raw = isset($_POST['date_from']) ? wp_unslash($_POST['date_from']) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
         $date_to_raw = isset($_POST['date_to']) ? wp_unslash($_POST['date_to']) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+        $stock_status_raw = isset($_POST['stock_status']) ? wp_unslash($_POST['stock_status']) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+
+        $stock_labels = Query::get_stock_status_options();
+        $stock_status = sanitize_key($stock_status_raw);
+        if (!array_key_exists($stock_status, $stock_labels)) {
+            $stock_status = '';
+        }
 
         $filters = [
-            'status'    => sanitize_key($status_raw),
-            'date_from' => sanitize_text_field($date_from_raw),
-            'date_to'   => sanitize_text_field($date_to_raw),
+            'status'       => sanitize_key($status_raw),
+            'date_from'    => sanitize_text_field($date_from_raw),
+            'date_to'      => sanitize_text_field($date_to_raw),
+            'stock_status' => $stock_status,
         ];
+
+        $page_raw = isset($_POST['page']) ? wp_unslash($_POST['page']) : '1'; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+        $per_page_raw = isset($_POST['per_page']) ? wp_unslash($_POST['per_page']) : '50'; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+        $page = max(1, intval($page_raw));
+        $per_page = max(1, min(100, intval($per_page_raw)));
+        $preview_cap = 500;
 
         $query = new Query();
         $results = [];
         $found_ids = [];
         $processed_trids = [];
+
+        if ($is_filter_only) {
+            $has_multilingual = defined('ICL_SITEPRESS_VERSION') || function_exists('pll_languages_list');
+            $raw_scan_limit = (!empty($filter_lang) || $has_multilingual) ? 1001 : ($preview_cap + 1);
+            $raw_ids = $query->search_by_filters($post_types, $filters, $raw_scan_limit);
+            $scan_capped = count($raw_ids) >= $raw_scan_limit;
+
+            $eligible_ids = [];
+            $cap_reached = false;
+
+            foreach ($raw_ids as $id) {
+                $id = intval($id);
+                $post_type = get_post_type($id);
+                if (!$post_type) {
+                    continue;
+                }
+                if (!$this->is_item_eligible($id, $post_type, $filter_lang, $processed_trids, $found_ids)) {
+                    continue;
+                }
+                $eligible_ids[] = $id;
+                if (count($eligible_ids) > $preview_cap) {
+                    $cap_reached = true;
+                    break;
+                }
+            }
+
+            $truncated = $scan_capped || $cap_reached;
+            if (count($eligible_ids) > $preview_cap) {
+                $eligible_ids = array_slice($eligible_ids, 0, $preview_cap);
+            }
+
+            $total = count($eligible_ids);
+            $total_pages = $total > 0 ? (int) ceil($total / $per_page) : 1;
+            $page = min($page, $total_pages);
+            $page_ids = array_slice($eligible_ids, ($page - 1) * $per_page, $per_page);
+
+            foreach ($page_ids as $id) {
+                $formatted = $this->format_matched_item($id, '', $stock_labels, $found_ids);
+                if (null !== $formatted) {
+                    $results[] = $formatted;
+                }
+            }
+
+            wp_send_json_success([
+                'mode'        => 'filter',
+                'items'       => $results,
+                'total'       => $total,
+                'page'        => $page,
+                'per_page'    => $per_page,
+                'total_pages' => $total_pages,
+                'truncated'   => $truncated,
+                'cap'         => $preview_cap,
+            ]);
+        }
 
         foreach ($lines as $line) {
             $item = trim($line);
@@ -77,69 +255,35 @@ class Ajax {
                 continue;
             }
 
-            $matched_ids = $query->search($item, $mode, $match_type, $post_types, 500, $filters);
+            $matched_ids = $query->search($item, $mode, $match_type, $post_types, $preview_cap, $filters);
 
             foreach ($matched_ids as $id) {
                 $id = intval($id);
-                if (!$id || in_array($id, $found_ids, true)) {
-                    continue;
-                }
-
                 $post_type = get_post_type($id);
                 if (!$post_type) {
                     continue;
                 }
-
-                // Language Filter
-                if (!empty($filter_lang)) {
-                    $item_lang = '';
-                    if (defined('ICL_SITEPRESS_VERSION')) {
-                        $item_lang = apply_filters('wpml_element_language_code', null, ['element_id' => $id, 'element_type' => 'post_' . $post_type]); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
-                    } elseif (function_exists('pll_get_post_language')) {
-                        $item_lang = pll_get_post_language($id);
-                    }
-                    if ($item_lang && $item_lang !== $filter_lang) {
-                        continue;
-                    }
+                if (!$this->is_item_eligible($id, $post_type, $filter_lang, $processed_trids, $found_ids)) {
+                    continue;
                 }
 
-                // Deduplicate translation groups across results
-                $trid = $this->get_translation_group_id($id, $post_type);
-                if (null !== $trid) {
-                    if (in_array($trid, $processed_trids, true)) {
-                        continue;
-                    }
-                    $processed_trids[] = $trid;
+                $formatted = $this->format_matched_item($id, $item, $stock_labels, $found_ids);
+                if (null !== $formatted) {
+                    $results[] = $formatted;
                 }
-
-                $found_ids[] = $id;
-
-                $redirect_info = $this->resolve_default_redirect($id, $post_type);
-                $translations  = $this->get_post_translations($id);
-                foreach ($translations as $tr) {
-                    $found_ids[] = intval($tr['id']);
-                }
-
-                $thumb = ($post_type === 'attachment')
-                    ? wp_get_attachment_image_url($id, [40, 40])
-                    : get_the_post_thumbnail_url($id, [40, 40]);
-
-                $results[] = [
-                    'id'           => $id,
-                    'input'        => $item,
-                    'title'        => get_the_title($id),
-                    'type'         => $post_type,
-                    'permalink'    => get_permalink($id),
-                    'thumb'        => $thumb ? $thumb : '',
-                    'target_name'  => $redirect_info['name'],
-                    'target_url'   => $redirect_info['url'],
-                    'sku'          => get_post_meta($id, '_sku', true) ?: '-',
-                    'translations' => $translations,
-                ];
             }
         }
 
-        wp_send_json_success($results);
+        wp_send_json_success([
+            'mode'        => 'term',
+            'items'       => $results,
+            'total'       => count($results),
+            'page'        => 1,
+            'per_page'    => max(1, count($results)),
+            'total_pages' => 1,
+            'truncated'   => false,
+            'cap'         => $preview_cap,
+        ]);
     }
 
     public function process_delete() {
@@ -649,5 +793,36 @@ class Ajax {
         }
 
         wp_send_json_success(['removed' => $removed]);
+    }
+
+    public function handle_review_action() {
+        check_ajax_referer('fsdm_nonce', 'security');
+
+        if (!current_user_can('fsdm_use_plugin')) {
+            wp_send_json_error(__('Unauthorized', 'flux360-precision-delete'));
+        }
+
+        $user_id = get_current_user_id();
+        if (!$user_id) {
+            wp_send_json_error(__('Unauthorized', 'flux360-precision-delete'));
+        }
+
+        $action_raw = isset($_POST['review_action']) ? wp_unslash($_POST['review_action']) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+        $review_action = sanitize_key($action_raw);
+
+        if ('dismiss' === $review_action) {
+            update_user_meta($user_id, 'fsdm_review_notice_state', 'dismissed');
+            delete_user_meta($user_id, 'fsdm_review_notice_until');
+            wp_send_json_success(['state' => 'dismissed']);
+        }
+
+        if ('snooze' === $review_action) {
+            $until = time() + (14 * DAY_IN_SECONDS);
+            update_user_meta($user_id, 'fsdm_review_notice_until', $until);
+            delete_user_meta($user_id, 'fsdm_review_notice_state');
+            wp_send_json_success(['state' => 'snoozed', 'until' => $until]);
+        }
+
+        wp_send_json_error(__('Invalid review action.', 'flux360-precision-delete'));
     }
 }
