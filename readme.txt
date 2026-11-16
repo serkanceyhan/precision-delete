@@ -3,7 +3,7 @@ Contributors: flux360, serkanceyhan
 Tags: bulk delete, woocommerce, 301 redirect, wpml, cleanup
 Requires at least: 5.8
 Tested up to: 6.9
-Stable tag: 3.1.1
+Stable tag: 3.2.0
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
@@ -97,6 +97,12 @@ Yes. Both WPML and Polylang are supported across Smart Search, translation dedup
 6. Floating Delete Cart widget directly inside WooCommerce Products and WordPress list tables.
 
 == Changelog ==
+
+= 3.2.0 =
+* Feature: Added WooCommerce **Stock Status** filter (`All`, `In Stock`, `Out of Stock`, `On Backorder`) to Smart Search when `Products` content type is selected.
+* Feature: Enabled **Filter-Only Smart Search** when leaving the SKU/title box blank, with paginated results (50 per page), a 500-item preview cap notice, and WPML/Polylang translation deduplication.
+* Enhancement: Added Post Status and WooCommerce Stock Status badges to matched rows and updated the search textarea placeholder with SKU and title examples.
+* Enhancement: Added a non-intrusive, dismissible WordPress.org feedback notice on plugin screens after meaningful usage.
 
 = 3.1.1 =
 * Fix: Shortened readme.txt Short Description to fit WordPress.org's 150-character limit.

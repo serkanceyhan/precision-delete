@@ -1,6 +1,6 @@
 param(
     [string]$Username = "flux360",
-    [string]$Version = "3.1.1"
+    [string]$Version = "3.2.0"
 )
 
 $svnUrl = "https://plugins.svn.wordpress.org/flux360-precision-delete"
