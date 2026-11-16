@@ -146,13 +146,35 @@ $fsdm_default_checked_types = ['product', 'post', 'page'];
                     </div>
 
                     <?php
-                    $fsdm_example = 'COMO CORNER SOFA';
-                    $fsdm_latest = get_posts(['numberposts' => 1, 'post_type' => 'product', 'post_status' => 'publish']);
+                    $fsdm_has_wc_product  = array_key_exists('product', $fsdm_post_types);
+                    $fsdm_example_title   = $fsdm_has_wc_product ? 'COMO CORNER SOFA' : __('Sample Post Title', 'flux360-precision-delete');
+                    $fsdm_example_sku     = 'SKU-101';
+                    $fsdm_sample_type     = $fsdm_has_wc_product ? 'product' : 'post';
+                    $fsdm_latest          = get_posts(['numberposts' => 1, 'post_type' => $fsdm_sample_type, 'post_status' => 'publish']);
                     if ($fsdm_latest) {
-                        $fsdm_example = $fsdm_latest[0]->post_title;
+                        $fsdm_example_title = $fsdm_latest[0]->post_title;
+                        if ($fsdm_has_wc_product) {
+                            $fsdm_meta_sku = get_post_meta($fsdm_latest[0]->ID, '_sku', true);
+                            if (!empty($fsdm_meta_sku)) {
+                                $fsdm_example_sku = $fsdm_meta_sku;
+                            }
+                        }
                     }
+
+                    $fsdm_placeholder = $fsdm_has_wc_product
+                        ? sprintf(
+                            "%s\n%s\n%s",
+                            __('Paste SKUs or product/post titles (one per line) — e.g.:', 'flux360-precision-delete'),
+                            $fsdm_example_sku,
+                            $fsdm_example_title
+                        )
+                        : sprintf(
+                            "%s\n%s",
+                            __('Paste titles (one per line) — e.g.:', 'flux360-precision-delete'),
+                            $fsdm_example_title
+                        );
                     ?>
-                    <textarea id="fsdm-input" class="fsdm-search-textarea" rows="5" placeholder="<?php echo esc_attr__('Example:', 'flux360-precision-delete') . ' ' . esc_attr($fsdm_example); ?>"></textarea>
+                    <textarea id="fsdm-input" class="fsdm-search-textarea" rows="5" placeholder="<?php echo esc_attr($fsdm_placeholder); ?>"></textarea>
                     <p class="description fsdm-muted" style="margin-top:6px;">
                         <?php esc_html_e('Enter multiple SKUs or titles one per line (do not use commas), or leave blank to search using the filters above.', 'flux360-precision-delete'); ?>
                     </p>
