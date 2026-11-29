@@ -8,34 +8,40 @@ Requires PHP: 7.4
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
-SEO-safe bulk delete for WooCommerce products, posts & media with automatic 301 redirects, WPML/Polylang sync, and unused media cleanup.
+SEO-safe bulk delete for WooCommerce products by SKU or stock status with 301 redirects, WPML/Polylang sync, and unused image cleanup.
 
 == Description ==
 
-**Precision Delete – Bulk Delete & 301 Redirects** helps WooCommerce stores, SEO specialists, and WordPress site managers retire discontinued products or old content safely without creating 404 errors.
+**Precision Delete – Bulk Delete & 301 Redirects** helps WooCommerce stores, SEO specialists, and multilingual site managers retire discontinued products or old content safely without creating 404 errors or orphan images.
 
-Most bulk delete plugins only remove database records and leave behind broken URLs. Precision Delete removes items in safe AJAX batches, creates automatic **301 redirects** to the parent category (or any custom URL), syncs deletions across **WPML / Polylang** translations, and optionally cleans up **unused product/featured images**.
+Deleting products manually on **WPML** or **Polylang** stores—while tracking down shared gallery photos and setting up **301 redirects**—wastes hours. Precision Delete lets you search by **SKU list**, **title**, or **WooCommerce Stock Status** (`Out of Stock`, `On Backorder`, `In Stock`), review linked translations side-by-side, clean up unused images, and apply 301 redirects in safe AJAX batches.
 
 **100% Free & Open Source:** No artificial item limits, no row caps, and no hidden paywalls.
 
 ### Key Features
 
-* **Bulk Delete by SKU or Title List:** Paste hundreds of SKUs or product/post titles (one per line) and match using Exact, Contains, or Starts With logic.
-* **Automatic 301 Redirects:** Automatically redirects deleted product or post URLs to their primary category (`product_cat` or `category`) or a custom URL you edit inline before deleting.
+* **Bulk Delete by SKU, Title, or Stock Status:** Paste hundreds of SKUs or product/post titles (one per line) using Exact, Contains, or Starts With logic—or leave the box blank to browse directly by Stock Status, Post Status, Date Range, and Language.
+* **Multilingual Sync (WPML & Polylang):** Automatically detects linked product and post translations, deduplicates groups cleanly, and lets you remove all or selected language versions together.
+* **Automatic 301 Redirects:** Automatically redirects deleted product or post URLs to their primary category (`product_cat` or `category`) or any custom URL you edit inline before deleting.
 * **Built-in 301 Redirect Manager:** Search, add, edit, delete, and export (CSV) all active 301 redirects from one dedicated screen.
-* **Multilingual Sync (WPML & Polylang):** Automatically detects linked translations, groups them cleanly without duplicates, and lets you choose which language versions to remove together.
-* **Precision Filters & Custom Post Types:** Filter by Post Type (Products, Posts, Pages, public CPTs, Media Library), Post Status (Published, Draft, Private, Pending, Scheduled), and Date Range.
-* **Safe Unused Media Cleanup:** Optionally delete featured images and WooCommerce gallery images during permanent deletion — only after verifying they are not used by any other post or product.
+* **Precision Filters & Custom Post Types:** Filter by Post Type (WooCommerce Products, Posts, Pages, public CPTs, Media Library), Post Status (Published, Draft, Private, Pending, Scheduled), WooCommerce Stock Status, and Date Range.
+* **Safe Unused Media Cleanup:** Optionally delete featured images and WooCommerce gallery images during permanent deletion — only after verifying they are not used by any other post, product gallery, or post content.
 * **Chunked AJAX Batching:** Processes large selections in sequential batches with a live progress bar to prevent `max_input_vars` truncation and 504 gateway timeouts.
 * **Floating Delete Cart (WP List Integration):** Stage products or posts directly from standard WordPress/WooCommerce list tables via Row Actions or Bulk Actions, and process them with 301 redirects from anywhere in the list view.
 * **Centralized Trash Manager:** Review trashed items, bulk restore them (automatically removing their temporary 301 redirects), or permanently force-delete them.
 * **Quick Delete Button:** Authorized users can trash or permanently delete with a 301 redirect directly from the single product frontend or post edit sidebar.
 * **Dynamic Role Access Control:** Grant plugin access to Shop Managers or custom roles while keeping Settings restricted to Administrators.
 
+### Common Use Cases
+
+* **Retiring Out-of-Stock Products:** Filter WooCommerce products by `Out of Stock`, verify primary category 301 redirect targets, and delete discontinued SKUs along with unused gallery images.
+* **Agency Multilingual Cleanup (WPML & Polylang):** Paste a single SKU or title list and delete the source product alongside its translated language versions without leaving broken cross-language links.
+* **Legacy Content & Draft Pruning:** Filter old drafts, pending posts, or custom post types by date range and apply 301 redirects in one pass.
+
 ### Why Precision Delete?
 
 1. **SEO Continuity First:** Every deletion can automatically generate a 301 redirect to preserve backlinks and organic traffic.
-2. **Built for WooCommerce Scale:** Search by SKU, prioritize `product_cat` redirects, and process large batches reliably.
+2. **Built for WooCommerce & WPML Scale:** Filter by Stock Status or SKU, sync translations cleanly, prioritize `product_cat` redirects, and process large batches reliably.
 3. **Zero Accidental Media Loss:** Unused attachment cleanup checks featured images, WooCommerce product galleries, and post content references before removing any file.
 
 == Installation ==
@@ -50,8 +56,8 @@ Most bulk delete plugins only remove database records and leave behind broken UR
 
 1. Open **Precision Delete** in your admin menu.
 2. Choose **Match Logic** (`Exact Match`, `Contains`, or `Starts With`) and **Search In** (`Auto`, `SKU Only`, or `Name Only`).
-3. Select the **Content Types** (Products, Posts, Pages, Custom Post Types, or Media Library), **Status**, **Date Range**, and **Language** (if WPML or Polylang is active).
-4. Paste your SKUs or titles in the text area (one per line) and click **Start Smart Search**.
+3. Select the **Content Types** (Products, Posts, Pages, Custom Post Types, or Media Library), **Status**, **Stock Status** (for WooCommerce Products), **Date Range**, and **Language** (if WPML or Polylang is active).
+4. Paste your SKUs or titles in the text area (one per line) — or leave it blank to browse directly using your selected filters — and click **Start Smart Search**.
 
 **Step 2: Review Matches, Translations & 301 Targets**
 
@@ -84,12 +90,15 @@ No. When the unused media cleanup option is enabled during permanent deletion, t
 = What happens if I restore an item from the Trash Manager? =
 When you restore an item via the Trash Manager, the plugin automatically removes its active 301 redirect from the redirect map so the restored page becomes accessible immediately.
 
+= How do I bulk delete out-of-stock WooCommerce products with 301 redirects? =
+Ensure **Products** is checked under Content Types, set **Stock Status** to `Out of Stock`, leave the SKU/title box blank (or combine it with SKUs/dates), and click **Start Smart Search**. Review the auto-suggested category 301 targets and delete in safe batches.
+
 = Does it work with both WPML and Polylang? =
-Yes. Both WPML and Polylang are supported across Smart Search, translation deduplication, and the Floating Delete Cart.
+Yes. Both WPML and Polylang are supported across Smart Search, filter-only search, translation group deduplication, and the Floating Delete Cart — letting you delete all or selected language versions cleanly together.
 
 == Screenshots ==
 
-1. Smart Search dashboard with SKU/title matching, language selector, content type, status, and date filters.
+1. Smart Search dashboard with SKU/title matching, language selector, content type, status, WooCommerce stock status, and date filters.
 2. Matched products with thumbnails, SKU badges, Polylang/WPML translations, editable 301 targets, and Recent History log.
 3. 301 Redirect Manager for searching, adding, editing, deleting, and exporting active redirect rules.
 4. Centralized Trash Manager for filtering, bulk restoring, or permanently force-deleting trashed content.
