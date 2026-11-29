@@ -6,6 +6,7 @@
 /.gitignore
 /.DS_Store
 /Flux360_Plugin_Standard.md
+/README.md
 /Screenshoots
 /build
 /build_plugin.ps1

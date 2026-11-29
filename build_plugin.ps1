@@ -16,6 +16,7 @@ $filesToCopy = @(
     "src",
     "views",
     "flux360-precision-delete.php",
+    "LICENSE",
     "readme.txt",
     "uninstall.php",
     "index.php"
