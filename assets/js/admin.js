@@ -238,7 +238,7 @@ jQuery(document).ready(function ($) {
         });
     };
 
-    $('#btn-match').click(function () {
+    $('#btn-match').on('click', function () {
         const inputVal = $('#fsdm-input').val().trim();
         if (inputVal.length > 0 && inputVal.length < 3) {
             alert(fsdm_vars.strings.min_length || 'Please enter at least 3 characters per line, or leave empty to search using filters.');
@@ -409,7 +409,7 @@ jQuery(document).ready(function ($) {
     });
 
     // Bulk Actions
-    $('#btn-trash-bulk, #btn-del-bulk').click(function (e) {
+    $('#btn-trash-bulk, #btn-del-bulk').on('click', function (e) {
         e.preventDefault();
         const isForce = $(this).attr('id') === 'btn-del-bulk';
         let allItems = [];

@@ -2,8 +2,8 @@
 Contributors: flux360, serkanceyhan
 Tags: bulk delete, woocommerce, 301 redirect, wpml, cleanup
 Requires at least: 5.8
-Tested up to: 7.1
-Stable tag: 3.2.1
+Tested up to: 7.2
+Stable tag: 3.2.2
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
@@ -97,6 +97,10 @@ Yes. Both WPML and Polylang are supported across Smart Search, translation dedup
 6. Floating Delete Cart widget directly inside WooCommerce Products and WordPress list tables.
 
 == Changelog ==
+
+= 3.2.2 =
+* Compatibility: Updated `Tested up to` header to WordPress `7.2` following WordPress 7.2 & PHP 8.6 readiness review.
+* Maintenance: Replaced remaining deprecated jQuery `.click()` event handlers with `.on('click', ...)` for jQuery 4 readiness.
 
 = 3.2.1 =
 * Compatibility: Verified compatibility with WordPress 7.1 (tested on 7.1.4) and updated `Tested up to` header.

@@ -1,4 +1,4 @@
-$version = "3.2.1"
+$version = "3.2.2"
 $zipName = "flux360-precision-delete.zip"
 $buildDir = "build/flux360-precision-delete"
 
