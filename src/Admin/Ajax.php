@@ -169,6 +169,15 @@ class Ajax {
         return $matches[0] ?? 0;
     }
 
+    private function effective_csv_target($record, $id) {
+        return $record['target'] ?: CsvRedirectImport::redirect_url($this->resolve_default_redirect($id)['url']);
+    }
+
+    private function existing_csv_redirects() {
+        $existing = get_option('fsdm_redirect_map', []);
+        return is_array($existing) ? $existing : [];
+    }
+
     private function preview_csv_matches($csv, $query, $mode, $post_types, $filters, $language, $stock_labels) {
         $by_id = [];
         $unmatched = [];
@@ -179,8 +188,9 @@ class Ajax {
                 $unmatched[] = $record['row'];
                 continue;
             }
+            $record['effective_target'] = $this->effective_csv_target($record, $id);
             if (isset($by_id[$id])) {
-                if ($by_id[$id]['target'] !== $record['target']) {
+                if ($by_id[$id]['effective_target'] !== $record['effective_target']) {
                     throw CsvRedirectImport::error($record['row'], __('Another identifier matched the same item with a different target.', 'flux360-precision-delete'));
                 }
                 ++$duplicates;
@@ -190,6 +200,7 @@ class Ajax {
         }
 
         $results = [];
+        $rules = [];
         $found_ids = [];
         $processed_trids = [];
         foreach ($by_id as $id => $record) {
@@ -203,18 +214,30 @@ class Ajax {
             }
             if ('' !== $record['target']) {
                 $item['target_name'] = __('CSV redirect target', 'flux360-precision-delete');
-                $item['target_url'] = $record['target'];
             }
+            $item['target_url'] = $record['effective_target'];
+            $rules[] = [
+                'source' => $item['permalink'],
+                'target' => $item['target_url'],
+                'row'    => $record['row'],
+            ];
             foreach ($item['translations'] as &$translation) {
-                $target = $by_id[$translation['id']]['target'] ?? '';
-                if ('' !== $target) {
-                    $translation['target_url'] = $target;
+                $translated_id = $translation['id'];
+                $translated_record = $by_id[$translated_id] ?? $record;
+                if (!empty($by_id[$translated_id]['target'])) {
+                    $translation['target_url'] = $translated_record['effective_target'];
                     $translation['target_name'] = __('CSV redirect target', 'flux360-precision-delete');
                 }
+                $rules[] = [
+                    'source' => get_permalink($translated_id),
+                    'target' => $translation['target_url'],
+                    'row'    => $translated_record['row'],
+                ];
             }
             unset($translation);
             $results[] = $item;
         }
+        CsvRedirectImport::plan($this->existing_csv_redirects(), $rules);
 
         $notices = [];
         if ($duplicates) {
@@ -269,13 +292,12 @@ class Ajax {
                 }
                 $rules[] = [
                     'source' => $source ?: get_permalink($id),
-                    'target' => $record['target'] ?: $this->resolve_default_redirect($id)['url'],
+                    'target' => $this->effective_csv_target($record, $id),
                     'row'    => $record['row'],
                 ];
             }
 
-            $existing = get_option('fsdm_redirect_map', []);
-            $existing = is_array($existing) ? $existing : [];
+            $existing = $this->existing_csv_redirects();
             $plan = CsvRedirectImport::plan($existing, $rules);
             $preview = hash('sha256', wp_json_encode($plan['rules']));
             $apply = isset($_POST['apply']) && 'true' === sanitize_text_field(wp_unslash($_POST['apply']));
@@ -328,8 +350,9 @@ class Ajax {
         $lang_raw = isset($_POST['lang']) ? wp_unslash($_POST['lang']) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
         $filter_lang = sanitize_text_field($lang_raw);
 
-        // Post Types selection (supports CPTs, defaults to product/post/page for backward compatibility)
-        $post_types = ['product', 'post', 'page'];
+        // Keep the historical default for pasted input. CSV matching requires a selection.
+        $is_csv = isset($_POST['csv']);
+        $post_types = $is_csv ? [] : ['product', 'post', 'page'];
         if (isset($_POST['post_types']) && is_array($_POST['post_types'])) {
             $raw_pts = array_map('sanitize_key', wp_unslash($_POST['post_types'])); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
             $valid_public = array_keys(get_post_types(['public' => true]));
@@ -375,8 +398,11 @@ class Ajax {
         $found_ids = [];
         $processed_trids = [];
 
-        if (isset($_POST['csv'])) {
+        if ($is_csv) {
             try {
+                if (!$post_types) {
+                    throw new \InvalidArgumentException(__('Select at least one content type.', 'flux360-precision-delete'));
+                }
                 wp_send_json_success($this->preview_csv_matches(
                     $this->csv_input(), $query, $mode, $post_types, $filters, $filter_lang, $stock_labels
                 ));

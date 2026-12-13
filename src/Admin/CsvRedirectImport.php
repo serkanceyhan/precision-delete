@@ -187,17 +187,57 @@ class CsvRedirectImport {
             && ($parts['port'] ?? null) === ($home['port'] ?? null);
     }
 
+    /** Key the route as the 404 handler does, ignoring query and fragment on targets. */
+    private static function route_key($url, $home) {
+        $parts = wp_parse_url($url);
+        if (!self::same_site($parts, $home)) {
+            return null;
+        }
+        return rtrim(rawurldecode($parts['path'] ?? '/'), '/');
+    }
+
+    /** Walk only chains reachable from new rules; leave unrelated old rules alone. */
+    private static function validate_chains($known, $new_rows, $home) {
+        $visited = [];
+        foreach ($new_rows as $start => $row) {
+            $stack = [[$start, false]];
+            while ($stack) {
+                [$key, $leaving] = array_pop($stack);
+                if ($leaving) {
+                    $visited[$key] = true;
+                    continue;
+                }
+                if (isset($visited[$key])) {
+                    if (!$visited[$key]) {
+                        throw self::error($row, __('This rule would lead to a redirect cycle.', 'flux360-precision-delete'));
+                    }
+                    continue;
+                }
+                $visited[$key] = false;
+                $stack[] = [$key, true];
+                foreach ($known[$key] ?? [] as $target) {
+                    $next = self::route_key($target, $home);
+                    if (null !== $next && isset($known[$next])) {
+                        $stack[] = [$next, false];
+                    }
+                }
+            }
+        }
+    }
+
     /** Compare existing paths and all incoming rules before preparing a write. */
     public static function plan($existing, $rules) {
+        $home = wp_parse_url(home_url('/'));
         $known = [];
         foreach ($existing as $source => $target) {
             $normalized = self::source_url((string) $source);
             if ('' !== $normalized) {
-                $key = rtrim(rawurldecode($normalized), '/');
-                $known[$key][] = self::redirect_url((string) $target);
+                $key = self::route_key($normalized, $home);
+                $known[$key][] = is_string($target) ? self::redirect_url($target) : '';
             }
         }
         $new = [];
+        $new_rows = [];
         $duplicates = 0;
         foreach ($rules as $rule) {
             $source = self::source_url($rule['source']);
@@ -207,12 +247,8 @@ class CsvRedirectImport {
                 throw self::error($row, __('A site source URL and a valid redirect target are required.', 'flux360-precision-delete'));
             }
 
-            $key = rtrim(rawurldecode($source), '/');
-            $target_parts = wp_parse_url($target);
-            $source_parts = wp_parse_url($source);
-            $target_path = rtrim(rawurldecode($target_parts['path'] ?? '/'), '/');
-            $source_path = rtrim(rawurldecode($source_parts['path'] ?? '/'), '/');
-            if (self::same_site($target_parts, $source_parts) && $target_path === $source_path) {
+            $key = self::route_key($source, $home);
+            if (self::route_key($target, $home) === $key) {
                 throw self::error($row, __('Source and target cannot point to the same path.', 'flux360-precision-delete'));
             }
 
@@ -225,7 +261,9 @@ class CsvRedirectImport {
             }
             $known[$key] = [$target];
             $new[$source] = $target;
+            $new_rows[$key] = $row;
         }
+        self::validate_chains($known, $new_rows, $home);
         return ['rules' => $new, 'duplicates' => $duplicates];
     }
 }

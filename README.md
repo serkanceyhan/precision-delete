@@ -31,7 +31,7 @@ Select a UTF-8 CSV with `identifier` and optional `redirect_url` columns. Comma,
 - In **Smart Search**, the file replaces the pasted list and uses exact SKU or title matching (based on **Search In**) or a URL from this site. The existing filters still apply. A blank target uses the existing category or homepage fallback. Previewing does not modify products or redirects.
 - In **301 Redirect Manager**, preview the same mapping or use a previous `Source URL,Target URL,HTTP Status` export. Sources must be site paths without a query or fragment. A blank destination needs a matched item to supply its fallback. Confirm **Save Imported Rules** to add the previewed rules. Identical mappings are skipped and a conflicting rule rejects the whole import.
 
-Valid targets are HTTP(S) URLs or site-relative paths.
+Valid targets are HTTP(S) URLs or site-relative paths. Imported sources must resolve to a site path. Both previews reject self-targets and chains that would lead to a redirect loop.
 
 ## Screenshots
 
