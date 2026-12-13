@@ -173,7 +173,7 @@ class CsvRedirectImport {
         if (!self::same_site($parts, $home) || isset($parts['query']) || isset($parts['fragment'])) {
             return '';
         }
-        $path = $parts['path'] ?? '/';
+        $path = self::normalize_path($parts['path'] ?? '/');
         $home_path = rtrim($home['path'] ?? '/', '/');
         if ($path !== $home_path && 0 !== strpos($path, $home_path . '/')) {
             return '';
@@ -184,16 +184,41 @@ class CsvRedirectImport {
     public static function same_site($parts, $home) {
         return !empty($parts['host']) && !empty($home['host'])
             && 0 === strcasecmp($parts['host'], $home['host'])
-            && ($parts['port'] ?? null) === ($home['port'] ?? null);
+            && self::effective_port($parts) === self::effective_port($home);
     }
 
-    /** Key the route as the 404 handler does, ignoring query and fragment on targets. */
+    private static function effective_port($parts) {
+        return $parts['port'] ?? (0 === strcasecmp($parts['scheme'], 'https') ? 443 : 80);
+    }
+
+    /** Collapse the literal and percent-encoded dot segments normalized by browsers. */
+    private static function normalize_path($path) {
+        $parts = explode('/', substr($path, 1));
+        $segments = [];
+        $last = count($parts) - 1;
+        foreach ($parts as $index => $part) {
+            $dot = str_ireplace('%2e', '.', $part);
+            if ('.' !== $dot && '..' !== $dot) {
+                $segments[] = $part;
+                continue;
+            }
+            if ('..' === $dot) {
+                array_pop($segments);
+            }
+            if ($index === $last) {
+                $segments[] = '';
+            }
+        }
+        return '/' . implode('/', $segments);
+    }
+
+    /** Key the browser-normalized route, ignoring query and fragment on targets. */
     private static function route_key($url, $home) {
         $parts = wp_parse_url($url);
         if (!self::same_site($parts, $home)) {
             return null;
         }
-        return rtrim(rawurldecode($parts['path'] ?? '/'), '/');
+        return rtrim(rawurldecode(self::normalize_path($parts['path'] ?? '/')), '/');
     }
 
     /** Walk only chains reachable from new rules; leave unrelated old rules alone. */

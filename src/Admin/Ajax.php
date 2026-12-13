@@ -140,7 +140,7 @@ class Ajax {
             if ('' === $url || !CsvRedirectImport::same_site(wp_parse_url($url), wp_parse_url(home_url('/')))) {
                 throw CsvRedirectImport::error($record['row'], __('Use an identifier URL from this site.', 'flux360-precision-delete'));
             }
-            $id = (int) url_to_postid($url);
+            $id = (int) url_to_postid(CsvRedirectImport::source_url($url) ?: $url);
             $ids = $id && $query->matches_post_filters($id, $post_types, $filters) ? [$id] : [];
         } else {
             if ($identifier !== sanitize_text_field($identifier)) {
