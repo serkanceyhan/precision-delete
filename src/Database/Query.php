@@ -227,6 +227,31 @@ class Query {
         return $final_ids;
     }
 
+    /** Check a URL-resolved ID against the same filters as Smart Search. */
+    public function matches_post_filters($id, $post_types, $filters) {
+        global $wpdb;
+
+        $post_types = array_values(array_filter(array_map('sanitize_key', (array) $post_types)));
+        if (!$post_types) {
+            return false;
+        }
+        $clauses = $this->build_filter_clauses($post_types, $this->normalize_filters($filters));
+        $args = array_merge([(int) $id], $clauses['args']);
+        $key = 'fsdm_csv_filter_' . md5(
+            self::get_cache_salt() . '|' . $clauses['where_sql'] . '|' . wp_json_encode($args)
+        );
+        $cached = wp_cache_get($key, 'smart_delete_manager');
+        if (false !== $cached) {
+            return (bool) $cached;
+        }
+        // phpcs:disable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
+        $sql = "SELECT p.ID FROM {$wpdb->posts} p WHERE p.ID = %d AND {$clauses['where_sql']} LIMIT 1";
+        $matched = (int) $wpdb->get_var($wpdb->prepare($sql, $args)) === (int) $id;
+        // phpcs:enable
+        wp_cache_set($key, (int) $matched, 'smart_delete_manager', 300);
+        return $matched;
+    }
+
     /**
      * Search posts strictly by filters (status, date range, WooCommerce stock status) without requiring a search term.
      *

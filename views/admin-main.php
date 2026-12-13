@@ -179,6 +179,12 @@ $fsdm_default_checked_types = ['product', 'post', 'page'];
                         <?php esc_html_e('Enter multiple SKUs or titles one per line (do not use commas), or leave blank to search using the filters above.', 'flux360-precision-delete'); ?>
                     </p>
 
+                    <p>
+                        <label for="fsdm-search-csv"><?php esc_html_e('Import redirect mappings from CSV', 'flux360-precision-delete'); ?></label>
+                        <input type="file" id="fsdm-search-csv" accept=".csv,text/csv">
+                        <span class="description"><?php esc_html_e('Uses exact SKU, title or site URL matching with the selected filters. Replaces the pasted list for this search.', 'flux360-precision-delete'); ?></span>
+                    </p>
+
                     <div class="fsdm-toolbar" style="margin-bottom:0;">
                         <div class="fsdm-toolbar-group">
                             <button type="button" id="btn-match" class="button button-primary fsdm-btn-danger">

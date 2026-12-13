@@ -79,9 +79,14 @@ class Assets {
         wp_localize_script($this->plugin_name . '-js', 'fsdm_vars', [
             'ajaxurl'  => admin_url('admin-ajax.php'),
             'nonce'    => wp_create_nonce($this->ajax_nonce_action),
+            'csv_max_bytes' => CsvRedirectImport::MAX_BYTES,
             'languages' => $languages,
             'current_lang' => $this->get_current_admin_lang(),
             'strings'  => [
+                'csv_file_required'    => __('Choose a non-empty CSV file no larger than 256 KB.', 'flux360-precision-delete'),
+                'csv_encoding'         => __('Save the CSV as UTF-8 before importing.', 'flux360-precision-delete'),
+                // translators: 1: number of new rules, 2: number of identical mappings skipped.
+                'csv_summary'          => __('New rules: %1$d. Identical mappings skipped: %2$d.', 'flux360-precision-delete'),
                 'translations'         => __('Translations', 'flux360-precision-delete'),
                 'trash'                => __('Trash', 'flux360-precision-delete'),
                 'delete_perm'          => __('Force Delete', 'flux360-precision-delete'),
