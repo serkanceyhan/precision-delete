@@ -50,6 +50,25 @@ $fsdm_redirect_map = isset($fsdm_redirect_map) && is_array($fsdm_redirect_map) ?
 
     <div class="fsdm-card">
         <div class="fsdm-card-header">
+            <h2><?php esc_html_e('Import 301 Redirects from CSV', 'flux360-precision-delete'); ?></h2>
+        </div>
+        <div class="fsdm-card-body">
+            <p>
+                <label for="fsdm-redirect-csv"><?php esc_html_e('UTF-8 CSV file', 'flux360-precision-delete'); ?></label>
+                <input type="file" id="fsdm-redirect-csv" accept=".csv,text/csv">
+            </p>
+            <p class="description"><?php esc_html_e('Use identifier and redirect_url columns or a Redirect Manager export. Preview before saving. Existing conflicting rules are preserved.', 'flux360-precision-delete'); ?></p>
+            <div class="fsdm-toolbar-group">
+                <button type="button" id="fsdm-preview-redirect-csv" class="button"><?php esc_html_e('Preview CSV', 'flux360-precision-delete'); ?></button>
+                <button type="button" id="fsdm-apply-redirect-csv" class="button button-primary" disabled><?php esc_html_e('Save Imported Rules', 'flux360-precision-delete'); ?></button>
+            </div>
+            <p id="fsdm-redirect-csv-message" role="status" aria-live="polite"></p>
+            <ul id="fsdm-redirect-csv-rules"></ul>
+        </div>
+    </div>
+
+    <div class="fsdm-card">
+        <div class="fsdm-card-header">
             <h2><span><?php esc_html_e('Active Redirect Rules', 'flux360-precision-delete'); ?></span></h2>
             <?php if (!empty($fsdm_redirect_map)): ?>
                 <span class="fsdm-result-summary" id="fsdm-redirect-count">
