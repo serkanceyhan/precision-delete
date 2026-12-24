@@ -45,6 +45,28 @@ $fsdm_redirect_map = isset($fsdm_redirect_map) && is_array($fsdm_redirect_map) ?
                     <span class="spinner fsdm-redirect-loader"></span>
                 </div>
             </div>
+
+            <hr class="fsdm-divider" />
+            <div class="fsdm-csv-import-section">
+                <span class="fsdm-section-title"><?php esc_html_e('Bulk Import 301 Rules (CSV)', 'flux360-precision-delete'); ?></span>
+                <div class="fsdm-toolbar" style="margin:8px 0 6px;">
+                    <div class="fsdm-toolbar-group">
+                        <input type="file" id="fsdm-redirects-csv-file" accept=".csv,text/csv" />
+                        <select id="fsdm-redirects-csv-mode">
+                            <option value="skip"><?php esc_html_e('Skip Existing Duplicates', 'flux360-precision-delete'); ?></option>
+                            <option value="overwrite"><?php esc_html_e('Overwrite Existing Rules', 'flux360-precision-delete'); ?></option>
+                        </select>
+                        <button type="button" id="fsdm-import-redirects-btn" class="button button-secondary">
+                            <?php esc_html_e('Import CSV', 'flux360-precision-delete'); ?>
+                        </button>
+                        <span class="spinner fsdm-redirect-csv-loader"></span>
+                    </div>
+                </div>
+                <p class="description fsdm-muted" style="margin:0;">
+                    <?php esc_html_e('Columns: source_url, target_url (compatible with Precision Delete CSV exports; comma, semicolon, or tab delimiters; self-redirect loops are skipped).', 'flux360-precision-delete'); ?>
+                </p>
+                <div id="fsdm-redirects-csv-result" class="fsdm-csv-status is-hidden" style="margin-top:10px;"></div>
+            </div>
         </div>
     </div>
 

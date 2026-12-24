@@ -70,15 +70,33 @@ class Ajax {
      * @param string $input_label Matched input term (empty for filter-only results).
      * @param array  $stock_labels Stock status label lookup map.
      * @param array  $found_ids Seen post IDs array (by ref).
+     * @param array  $redirect_overrides Optional map of input term => custom 301 target URL.
      * @return array|null
      */
-    private function format_matched_item($id, $input_label, $stock_labels, &$found_ids) {
+    private function format_matched_item($id, $input_label, $stock_labels, &$found_ids, $redirect_overrides = []) {
         $post_type = get_post_type($id);
         if (!$post_type) {
             return null;
         }
 
         $redirect_info = $this->resolve_default_redirect($id, $post_type);
+        if ('' !== $input_label && !empty($redirect_overrides)) {
+            $override_url = '';
+            if (isset($redirect_overrides[$input_label])) {
+                $override_url = $redirect_overrides[$input_label];
+            } else {
+                $lower_key = strtolower($input_label);
+                if (isset($redirect_overrides[$lower_key])) {
+                    $override_url = $redirect_overrides[$lower_key];
+                }
+            }
+            if ('' !== $override_url) {
+                $redirect_info = [
+                    'name' => __('Custom (CSV)', 'flux360-precision-delete'),
+                    'url'  => $override_url,
+                ];
+            }
+        }
         $translations  = $this->get_post_translations($id);
         foreach ($translations as $tr) {
             $found_ids[] = intval($tr['id']);
@@ -117,6 +135,39 @@ class Ajax {
             'sku'          => get_post_meta($id, '_sku', true) ?: '-',
             'translations' => $translations,
         ];
+    }
+
+    /**
+     * Parse and sanitize optional CSV custom 301 redirect overrides submitted with Smart Search.
+     *
+     * @return array Map of trimmed identifier => normalized valid target URL.
+     */
+    private function parse_redirect_overrides() {
+        $overrides = [];
+        if (!isset($_POST['redirect_overrides'])) {
+            return $overrides;
+        }
+
+        $raw = wp_unslash($_POST['redirect_overrides']); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+        if (is_string($raw) && '' !== trim($raw)) {
+            $decoded = json_decode($raw, true);
+            $raw = is_array($decoded) ? $decoded : [];
+        }
+
+        if (!is_array($raw)) {
+            return $overrides;
+        }
+
+        foreach ($raw as $key => $url) {
+            $clean_key = trim(sanitize_text_field((string) $key));
+            $clean_url = CsvHelper::normalize_redirect_url((string) $url);
+            if ('' !== $clean_key && '' !== $clean_url) {
+                $overrides[$clean_key] = $clean_url;
+                $overrides[strtolower($clean_key)] = $clean_url;
+            }
+        }
+
+        return $overrides;
     }
 
     public function handle_match() {
@@ -248,6 +299,8 @@ class Ajax {
             ]);
         }
 
+        $redirect_overrides = $this->parse_redirect_overrides();
+
         foreach ($lines as $line) {
             $item = trim($line);
             $item_len = function_exists('mb_strlen') ? mb_strlen($item, 'UTF-8') : strlen($item);
@@ -267,7 +320,7 @@ class Ajax {
                     continue;
                 }
 
-                $formatted = $this->format_matched_item($id, $item, $stock_labels, $found_ids);
+                $formatted = $this->format_matched_item($id, $item, $stock_labels, $found_ids, $redirect_overrides);
                 if (null !== $formatted) {
                     $results[] = $formatted;
                 }
@@ -722,22 +775,12 @@ class Ajax {
         $target_raw = isset($_POST['target_url']) ? wp_unslash($_POST['target_url']) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
         $orig_raw   = isset($_POST['original_source']) ? wp_unslash($_POST['original_source']) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 
-        $source = trim(sanitize_text_field($source_raw));
-        $target = esc_url_raw(trim($target_raw));
+        $source = CsvHelper::normalize_redirect_url($source_raw);
+        $target = CsvHelper::normalize_redirect_url($target_raw);
         $original_source = trim(sanitize_text_field($orig_raw));
 
         if ('' === $source || '' === $target) {
-            wp_send_json_error(__('Both Source URL and Target URL are required.', 'flux360-precision-delete'));
-        }
-
-        // Normalize relative source paths into full site URLs unless already an absolute URL
-        if (0 === strpos($source, '/')) {
-            $source = home_url($source);
-        }
-        $source = esc_url_raw($source);
-
-        if (empty($source)) {
-            wp_send_json_error(__('Invalid Source URL.', 'flux360-precision-delete'));
+            wp_send_json_error(__('Both Source URL and Target URL must be valid URLs or root-relative paths.', 'flux360-precision-delete'));
         }
 
         if (rtrim($source, '/') === rtrim($target, '/')) {
@@ -824,5 +867,180 @@ class Ajax {
         }
 
         wp_send_json_error(__('Invalid review action.', 'flux360-precision-delete'));
+    }
+
+    /**
+     * Parse an uploaded CSV file of SKUs, titles, or URLs (with optional 301 targets) for Smart Search.
+     *
+     * @return void
+     */
+    public function parse_search_csv() {
+        check_ajax_referer('fsdm_nonce', 'security');
+
+        if (!current_user_can('fsdm_use_plugin')) {
+            wp_send_json_error(__('Unauthorized', 'flux360-precision-delete'));
+        }
+
+        // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+        $file = isset($_FILES['csv_file']) ? $_FILES['csv_file'] : null;
+        $read = CsvHelper::read_uploaded_file($file);
+        if (is_wp_error($read)) {
+            wp_send_json_error($read->get_error_message());
+        }
+
+        $parsed = CsvHelper::parse_csv($read['content'], 'search');
+        $identifiers = [];
+        $seen = [];
+        $redirect_overrides = [];
+        $invalid_redirects = 0;
+
+        foreach ($parsed['rows'] as $row) {
+            $identifier = trim(sanitize_text_field($row['primary']));
+            if ('' === $identifier) {
+                continue;
+            }
+
+            $key = strtolower($identifier);
+            if (isset($seen[$key])) {
+                continue;
+            }
+            $seen[$key] = true;
+            $identifiers[] = $identifier;
+
+            if ('' !== $row['target']) {
+                $normalized_target = CsvHelper::normalize_redirect_url($row['target']);
+                if ('' !== $normalized_target) {
+                    $redirect_overrides[$identifier] = $normalized_target;
+                } else {
+                    $invalid_redirects++;
+                }
+            }
+        }
+
+        if (empty($identifiers)) {
+            wp_send_json_error(__('No valid identifiers found in the uploaded CSV.', 'flux360-precision-delete'));
+        }
+
+        wp_send_json_success([
+            'identifiers'        => $identifiers,
+            'redirect_overrides' => $redirect_overrides,
+            'stats'              => [
+                'total'             => count($identifiers),
+                'with_redirect'     => count($redirect_overrides),
+                'invalid_redirects' => $invalid_redirects,
+                'truncated'         => !empty($parsed['truncated']),
+            ],
+        ]);
+    }
+
+    /**
+     * Bulk import 301 redirect rules from an uploaded CSV file with duplicate/conflict handling.
+     *
+     * @return void
+     */
+    public function import_redirects_csv() {
+        check_ajax_referer('fsdm_nonce', 'security');
+
+        if (!current_user_can('fsdm_use_plugin')) {
+            wp_send_json_error(__('Unauthorized', 'flux360-precision-delete'));
+        }
+
+        $mode_raw = isset($_POST['conflict_mode']) ? wp_unslash($_POST['conflict_mode']) : 'skip'; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+        $conflict_mode = sanitize_key($mode_raw);
+        if (!in_array($conflict_mode, ['skip', 'overwrite'], true)) {
+            $conflict_mode = 'skip';
+        }
+
+        // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+        $file = isset($_FILES['csv_file']) ? $_FILES['csv_file'] : null;
+        $read = CsvHelper::read_uploaded_file($file);
+        if (is_wp_error($read)) {
+            wp_send_json_error($read->get_error_message());
+        }
+
+        $parsed = CsvHelper::parse_csv($read['content'], 'redirects');
+        if (empty($parsed['rows'])) {
+            wp_send_json_error(__('The uploaded CSV contains no redirect rows.', 'flux360-precision-delete'));
+        }
+
+        $redirect_map = get_option('fsdm_redirect_map', []);
+        if (!is_array($redirect_map)) {
+            $redirect_map = [];
+        }
+
+        $norm_index = [];
+        foreach ($redirect_map as $existing_source => $existing_target) {
+            $norm_index[rtrim((string) $existing_source, '/')] = (string) $existing_source;
+        }
+
+        $imported  = 0;
+        $updated   = 0;
+        $skipped   = 0;
+        $conflicts = 0;
+        $invalid   = 0;
+        $errors    = [];
+
+        foreach ($parsed['rows'] as $row) {
+            $row_num = intval($row['row']);
+            $source  = CsvHelper::normalize_redirect_url($row['primary']);
+            $target  = CsvHelper::normalize_redirect_url($row['target']);
+
+            if ('' === $source || '' === $target) {
+                $invalid++;
+                if (count($errors) < 10) {
+                    $errors[] = sprintf(
+                        /* translators: %d: CSV row number */
+                        __('Row %d: Invalid or missing Source URL / Target URL.', 'flux360-precision-delete'),
+                        $row_num
+                    );
+                }
+                continue;
+            }
+
+            $norm_source = rtrim($source, '/');
+            $norm_target = rtrim($target, '/');
+
+            if ($norm_source === $norm_target) {
+                $conflicts++;
+                if (count($errors) < 10) {
+                    $errors[] = sprintf(
+                        /* translators: %d: CSV row number */
+                        __('Row %d: Source URL and Target URL cannot be identical.', 'flux360-precision-delete'),
+                        $row_num
+                    );
+                }
+                continue;
+            }
+
+            if (isset($norm_index[$norm_source])) {
+                $existing_key = $norm_index[$norm_source];
+                if ('overwrite' === $conflict_mode) {
+                    $redirect_map[$existing_key] = $target;
+                    $updated++;
+                } else {
+                    $skipped++;
+                }
+                continue;
+            }
+
+            $redirect_map[$source] = $target;
+            $norm_index[$norm_source] = $source;
+            $imported++;
+        }
+
+        if ($imported > 0 || $updated > 0) {
+            update_option('fsdm_redirect_map', $redirect_map, false);
+        }
+
+        wp_send_json_success([
+            'imported'     => $imported,
+            'updated'      => $updated,
+            'skipped'      => $skipped,
+            'conflicts'    => $conflicts,
+            'invalid'      => $invalid,
+            'truncated'    => !empty($parsed['truncated']),
+            'errors'       => $errors,
+            'total_active' => count($redirect_map),
+        ]);
     }
 }

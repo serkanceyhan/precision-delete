@@ -179,6 +179,25 @@ $fsdm_default_checked_types = ['product', 'post', 'page'];
                         <?php esc_html_e('Enter multiple SKUs or titles one per line (do not use commas), or leave blank to search using the filters above.', 'flux360-precision-delete'); ?>
                     </p>
 
+                    <div class="fsdm-csv-box">
+                        <div class="fsdm-toolbar-group">
+                            <label for="fsdm-search-csv-file" class="fsdm-section-title" style="margin:0;">
+                                <?php esc_html_e('Or Import CSV:', 'flux360-precision-delete'); ?>
+                            </label>
+                            <input type="file" id="fsdm-search-csv-file" accept=".csv,text/csv" />
+                            <button type="button" id="fsdm-import-search-csv-btn" class="button button-secondary">
+                                <?php esc_html_e('Load CSV & Search', 'flux360-precision-delete'); ?>
+                            </button>
+                            <button type="button" id="fsdm-clear-search-csv-btn" class="button button-link is-hidden">
+                                <?php esc_html_e('Clear CSV', 'flux360-precision-delete'); ?>
+                            </button>
+                        </div>
+                        <p class="description fsdm-muted" style="margin:6px 0 0;">
+                            <?php esc_html_e('Supports comma, semicolon, or tab delimiters. Columns: identifier (SKU, title, or URL) and optional redirect_url.', 'flux360-precision-delete'); ?>
+                        </p>
+                        <div id="fsdm-search-csv-status" class="fsdm-csv-status is-hidden"></div>
+                    </div>
+
                     <div class="fsdm-toolbar" style="margin-bottom:0;">
                         <div class="fsdm-toolbar-group">
                             <button type="button" id="btn-match" class="button button-primary fsdm-btn-danger">

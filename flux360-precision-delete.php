@@ -74,6 +74,7 @@ require_once $fsdm_base . 'src/Core/Deactivator.php';
 require_once $fsdm_base . 'src/Admin/Menu.php';
 require_once $fsdm_base . 'src/Admin/Page.php';
 require_once $fsdm_base . 'src/Admin/Assets.php';
+require_once $fsdm_base . 'src/Admin/CsvHelper.php';
 require_once $fsdm_base . 'src/Admin/Ajax.php';
 require_once $fsdm_base . 'src/Admin/CartUI.php';
 require_once $fsdm_base . 'src/Admin/Settings.php';
