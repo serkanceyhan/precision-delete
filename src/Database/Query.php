@@ -116,6 +116,80 @@ class Query {
     }
 
     /**
+     * Resolve post IDs matching a full URL or root-relative path while honoring active filter clauses.
+     *
+     * @param string $term Full URL or '/path'.
+     * @param array  $clauses Output of build_filter_clauses().
+     * @param int    $limit Max IDs.
+     * @return array
+     */
+    private function resolve_url_matches($term, $clauses, $limit) {
+        global $wpdb;
+
+        $full_url = (0 === strpos($term, '/')) ? home_url($term) : $term;
+        $candidate_ids = [];
+
+        $query_str = wp_parse_url($full_url, PHP_URL_QUERY);
+        if (is_string($query_str) && '' !== $query_str) {
+            $query_vars = [];
+            parse_str($query_str, $query_vars);
+            foreach (['p', 'page_id'] as $id_key) {
+                if (!empty($query_vars[$id_key]) && is_numeric($query_vars[$id_key])) {
+                    $candidate_ids[] = intval($query_vars[$id_key]);
+                }
+            }
+        }
+
+        if (empty($candidate_ids) && function_exists('url_to_postid')) {
+            $resolved_id = intval(url_to_postid($full_url));
+            if ($resolved_id > 0) {
+                $candidate_ids[] = $resolved_id;
+            }
+        }
+
+        // phpcs:disable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
+        // phpcs:disable WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber
+        if (!empty($candidate_ids)) {
+            $candidate_ids = array_values(array_unique(array_filter($candidate_ids)));
+            $id_placeholders = implode(',', array_fill(0, count($candidate_ids), '%d'));
+            $args = array_merge($candidate_ids, $clauses['args'], [$limit]);
+            $sql = "SELECT p.ID
+                    FROM {$wpdb->posts} p
+                    WHERE p.ID IN ($id_placeholders)
+                      AND {$clauses['where_sql']}
+                    ORDER BY p.ID DESC
+                    LIMIT %d";
+            $verified = $wpdb->get_col($wpdb->prepare($sql, $args));
+            if (!empty($verified)) {
+                return array_values(array_unique(array_map('intval', $verified)));
+            }
+        }
+
+        // Fallback for non-published statuses (draft/private) or custom permalinks: match post_name from final URL segment.
+        $path = trim((string) wp_parse_url($full_url, PHP_URL_PATH), '/');
+        if ('' !== $path) {
+            $segments = explode('/', $path);
+            $slug = sanitize_title(rawurldecode((string) end($segments)));
+            if ('' !== $slug) {
+                $args = array_merge([$slug], $clauses['args'], [$limit]);
+                $sql = "SELECT p.ID
+                        FROM {$wpdb->posts} p
+                        WHERE p.post_name = %s
+                          AND {$clauses['where_sql']}
+                        ORDER BY p.ID DESC
+                        LIMIT %d";
+                $slug_matches = $wpdb->get_col($wpdb->prepare($sql, $args));
+                if (!empty($slug_matches)) {
+                    return array_values(array_unique(array_map('intval', $slug_matches)));
+                }
+            }
+        }
+        // phpcs:enable
+
+        return [];
+    }
+
+    /**
      * Search for posts based on criteria.
      *
      * @param string $term Search term.
@@ -155,6 +229,18 @@ class Query {
         }
 
         $clauses = $this->build_filter_clauses($post_types, $normalized);
+
+        // URL / Root-relative path matching (e.g., from CSV exports or direct product/post URLs)
+        $trimmed_term = trim((string) $term);
+        if (
+            0 === stripos($trimmed_term, 'http://') ||
+            0 === stripos($trimmed_term, 'https://') ||
+            (0 === strpos($trimmed_term, '/') && 0 !== strpos($trimmed_term, '//'))
+        ) {
+            $url_matches = $this->resolve_url_matches($trimmed_term, $clauses, $limit);
+            wp_cache_set($cache_key, $url_matches, $cache_group, 300);
+            return $url_matches;
+        }
 
         // SKU Search (joined with wp_posts to exclude trashed/auto-draft items and respect selected post types)
         if ($mode === 'sku' || $mode === 'auto') {

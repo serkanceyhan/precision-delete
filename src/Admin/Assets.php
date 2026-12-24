@@ -113,6 +113,12 @@ class Assets {
                 'confirm_del_redirect' => __('Delete selected 301 redirect(s)?', 'flux360-precision-delete'),
                 'enter_urls'           => __('Please enter both Source URL and Target URL.', 'flux360-precision-delete'),
                 'select_post_type'     => __('Please select at least one content type.', 'flux360-precision-delete'),
+                'select_csv_file'      => __('Please choose a .csv file first.', 'flux360-precision-delete'),
+                'invalid_csv_ext'      => __('Invalid file type. Please choose a .csv file.', 'flux360-precision-delete'),
+                'csv_loaded_summary'   => __('CSV loaded: %1$d identifier(s), %2$d custom 301 target(s).', 'flux360-precision-delete'),
+                'csv_truncated'        => __('Row limit (2,000) reached; only the first 2,000 rows were loaded.', 'flux360-precision-delete'),
+                'csv_import_summary'   => __('Imported: %1$d, Updated: %2$d, Skipped: %3$d, Conflicts/Invalid: %4$d.', 'flux360-precision-delete'),
+                'reload_table'         => __('Reload Table', 'flux360-precision-delete'),
             ]
         ]);
     }

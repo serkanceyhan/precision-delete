@@ -199,11 +199,62 @@ jQuery(document).ready(function ($) {
         renderSearchPagination({ page, total_pages: totalPages });
     };
 
+    let csvRedirectOverrides = {};
+
+    const uploadCsvFile = (ajaxAction, fileInputSelector, extraFields, onSuccess, onError, onAlways) => {
+        const fileEl = $(fileInputSelector)[0];
+        const file = fileEl && fileEl.files && fileEl.files[0];
+        if (!file) {
+            alert(fsdm_vars.strings.select_csv_file || 'Please choose a .csv file first.');
+            return;
+        }
+
+        const ext = (file.name.split('.').pop() || '').toLowerCase();
+        if (ext !== 'csv' && ext !== 'txt') {
+            alert(fsdm_vars.strings.invalid_csv_ext || 'Invalid file type. Please choose a .csv file.');
+            return;
+        }
+
+        const formData = new FormData();
+        formData.append('action', ajaxAction);
+        formData.append('security', fsdm_vars.nonce);
+        formData.append('csv_file', file);
+        if (extraFields && typeof extraFields === 'object') {
+            Object.keys(extraFields).forEach(k => formData.append(k, extraFields[k]));
+        }
+
+        $.ajax({
+            url: fsdm_vars.ajaxurl,
+            type: 'POST',
+            data: formData,
+            processData: false,
+            contentType: false
+        }).done(function (res) {
+            if (res && res.success) {
+                if (onSuccess) onSuccess(res.data || {});
+            } else {
+                const msg = (res && typeof res.data === 'string') ? res.data : (fsdm_vars.strings.action_failed || 'Action failed.');
+                if (onError) onError(msg);
+                else alert(msg);
+            }
+        }).fail(function () {
+            const msg = fsdm_vars.strings.request_failed || 'Request failed. Please check your connection and try again.';
+            if (onError) onError(msg);
+            else alert(msg);
+        }).always(function () {
+            if (onAlways) onAlways();
+        });
+    };
+
     const executeSearch = (params, page = 1) => {
         if (!params) return;
 
         $('#btn-match, .fsdm-page-btn').prop('disabled', true);
         $('.fsdm-loader').addClass('is-active');
+
+        const overridesJson = (params.redirect_overrides && Object.keys(params.redirect_overrides).length > 0)
+            ? JSON.stringify(params.redirect_overrides)
+            : '';
 
         $.post(fsdm_vars.ajaxurl, {
             action: 'fsdm_match_items',
@@ -217,6 +268,7 @@ jQuery(document).ready(function ($) {
             date_from: params.date_from,
             date_to: params.date_to,
             stock_status: params.stock_status,
+            redirect_overrides: overridesJson,
             page: page,
             per_page: params.per_page,
             security: fsdm_vars.nonce
@@ -267,10 +319,56 @@ jQuery(document).ready(function ($) {
             date_from: $('#fsdm-date-from').length ? $('#fsdm-date-from').val() : '',
             date_to: $('#fsdm-date-to').length ? $('#fsdm-date-to').val() : '',
             stock_status: (hasProduct && $('#fsdm-stock-status').length) ? ($('#fsdm-stock-status').val() || '') : '',
+            redirect_overrides: Object.assign({}, csvRedirectOverrides),
             per_page: 50
         };
 
         executeSearch(activeSearchParams, 1);
+    });
+
+    $('#fsdm-import-search-csv-btn').on('click', function () {
+        const btn = $(this);
+        const statusBox = $('#fsdm-search-csv-status');
+
+        btn.prop('disabled', true);
+        $('.fsdm-loader').addClass('is-active');
+
+        uploadCsvFile(
+            'fsdm_parse_search_csv',
+            '#fsdm-search-csv-file',
+            {},
+            function (data) {
+                const identifiers = Array.isArray(data.identifiers) ? data.identifiers : [];
+                csvRedirectOverrides = (data.redirect_overrides && typeof data.redirect_overrides === 'object') ? data.redirect_overrides : {};
+                $('#fsdm-input').val(identifiers.join('\n'));
+                $('#fsdm-clear-search-csv-btn').removeClass('is-hidden');
+
+                const stats = data.stats || {};
+                const tpl = fsdm_vars.strings.csv_loaded_summary || 'CSV loaded: %1$d identifier(s), %2$d custom 301 target(s).';
+                let msg = tpl.replace('%1$d', String(stats.total || identifiers.length)).replace('%2$d', String(stats.with_redirect || 0));
+                if (stats.truncated) {
+                    msg += ' ' + (fsdm_vars.strings.csv_truncated || 'Row limit (2,000) reached; only the first 2,000 rows were loaded.');
+                }
+
+                statusBox.removeClass('is-error is-hidden').addClass('is-success').text(msg);
+                $('#btn-match').trigger('click');
+            },
+            function (errMsg) {
+                statusBox.removeClass('is-success is-hidden').addClass('is-error').text(errMsg);
+            },
+            function () {
+                btn.prop('disabled', false);
+                $('.fsdm-loader').removeClass('is-active');
+            }
+        );
+    });
+
+    $('#fsdm-clear-search-csv-btn').on('click', function () {
+        csvRedirectOverrides = {};
+        $('#fsdm-search-csv-file').val('');
+        $('#fsdm-input').val('');
+        $('#fsdm-search-csv-status').addClass('is-hidden').removeClass('is-error is-success').empty();
+        $(this).addClass('is-hidden');
     });
 
     $(document).on('click', '.fsdm-page-btn', function () {
@@ -875,6 +973,61 @@ jQuery(document).ready(function ($) {
             link.click();
             document.body.removeChild(link);
             URL.revokeObjectURL(url);
+        });
+
+        $('#fsdm-import-redirects-btn').on('click', function () {
+            const btn = $(this);
+            const resultBox = $('#fsdm-redirects-csv-result');
+            const conflictMode = $('#fsdm-redirects-csv-mode').val() || 'skip';
+
+            btn.prop('disabled', true);
+            $('.fsdm-redirect-csv-loader').addClass('is-active');
+
+            uploadCsvFile(
+                'fsdm_import_redirects_csv',
+                '#fsdm-redirects-csv-file',
+                { conflict_mode: conflictMode },
+                function (data) {
+                    const imported = Number(data.imported) || 0;
+                    const updated = Number(data.updated) || 0;
+                    const skipped = Number(data.skipped) || 0;
+                    const bad = (Number(data.conflicts) || 0) + (Number(data.invalid) || 0);
+                    const errors = Array.isArray(data.errors) ? data.errors : [];
+
+                    if ((imported + updated) > 0 && errors.length === 0) {
+                        location.reload();
+                        return;
+                    }
+
+                    const tpl = fsdm_vars.strings.csv_import_summary || 'Imported: %1$d, Updated: %2$d, Skipped: %3$d, Conflicts/Invalid: %4$d.';
+                    const summaryText = tpl
+                        .replace('%1$d', String(imported))
+                        .replace('%2$d', String(updated))
+                        .replace('%3$d', String(skipped))
+                        .replace('%4$d', String(bad));
+
+                    let html = `<div><strong>${escapeHtml(summaryText)}</strong></div>`;
+                    if (errors.length > 0) {
+                        html += '<ul class="fsdm-csv-error-list">' + errors.map(err => `<li>${escapeHtml(err)}</li>`).join('') + '</ul>';
+                    }
+                    if ((imported + updated) > 0) {
+                        html += `<div style="margin-top:8px;"><button type="button" class="button button-small fsdm-reload-redirects-btn">${escapeHtml(fsdm_vars.strings.reload_table || 'Reload Table')}</button></div>`;
+                    }
+
+                    resultBox.removeClass('is-error is-hidden').addClass('is-success').html(html);
+                },
+                function (errMsg) {
+                    resultBox.removeClass('is-success is-hidden').addClass('is-error').text(errMsg);
+                },
+                function () {
+                    btn.prop('disabled', false);
+                    $('.fsdm-redirect-csv-loader').removeClass('is-active');
+                }
+            );
+        });
+
+        $(document).on('click', '.fsdm-reload-redirects-btn', function () {
+            location.reload();
         });
     }
 
