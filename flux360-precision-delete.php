@@ -81,6 +81,7 @@ require_once $fsdm_base . 'src/Admin/Settings.php';
 require_once $fsdm_base . 'src/Admin/TrashPage.php';
 require_once $fsdm_base . 'src/Admin/RedirectsPage.php';
 require_once $fsdm_base . 'src/Frontend/Integration.php';
+require_once $fsdm_base . 'src/Frontend/RedirectSync.php';
 require_once $fsdm_base . 'src/Frontend/Redirects.php';
 
 /**

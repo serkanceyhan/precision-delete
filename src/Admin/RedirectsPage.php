@@ -2,6 +2,8 @@
 
 namespace SmartDeleteManager\Admin;
 
+use SmartDeleteManager\Frontend\RedirectSync;
+
 if (!defined('ABSPATH')) {
     exit;
 }
@@ -20,6 +22,9 @@ class RedirectsPage {
 
         // Reverse order so newest rules appear at the top
         $fsdm_redirect_map = array_reverse($fsdm_redirect_map, true);
+
+        $fsdm_active_handler = RedirectSync::get_active_handler();
+        $fsdm_handler_labels = RedirectSync::get_supported_handlers();
 
         include FSDM_PATH . 'views/admin-redirects.php';
     }

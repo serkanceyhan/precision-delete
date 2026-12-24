@@ -3,6 +3,7 @@
 namespace SmartDeleteManager\Admin;
 
 use SmartDeleteManager\Database\Query;
+use SmartDeleteManager\Frontend\RedirectSync;
 
 if (!defined('ABSPATH')) {
     exit;
@@ -462,7 +463,7 @@ class Ajax {
             // Loop protection: Do not allow redirecting to itself
             if ($apply_redirect && !empty($candidate_url) && $permalink) {
                 if (rtrim($candidate_url, '/') !== rtrim($permalink, '/')) {
-                    $redirect_map[$permalink] = $candidate_url;
+                    RedirectSync::save_rule($permalink, $candidate_url, $redirect_map);
                     $recorded_target = $candidate_url;
                     if ('' === $redirect_to) {
                         $redirect_to = $candidate_url;
@@ -681,6 +682,9 @@ class Ajax {
                             unset($redirect_map[$key]);
                             $map_changed = true;
                         }
+                    }
+                    if (RedirectSync::remove_rule($restored_permalink, $redirect_map)) {
+                        $map_changed = true;
                     }
                 }
             }

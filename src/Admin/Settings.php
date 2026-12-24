@@ -2,6 +2,8 @@
 
 namespace SmartDeleteManager\Admin;
 
+use SmartDeleteManager\Frontend\RedirectSync;
+
 if (!defined('ABSPATH')) {
     exit;
 }
@@ -9,11 +11,18 @@ if (!defined('ABSPATH')) {
 class Settings {
 
     private $option_name = 'fsdm_access_capability';
+    private $redirect_option_name = RedirectSync::OPTION_HANDLER;
 
     public function register_settings() {
         register_setting('fsdm_settings_group', $this->option_name, [
             'type' => 'array',
             'sanitize_callback' => [$this, 'sanitize_capabilities']
+        ]);
+
+        register_setting('fsdm_settings_group', $this->redirect_option_name, [
+            'type' => 'string',
+            'default' => 'internal',
+            'sanitize_callback' => [$this, 'sanitize_redirect_handler'],
         ]);
 
         add_settings_section(
@@ -30,6 +39,60 @@ class Settings {
             'fsdm_settings_page',
             'fsdm_settings_section'
         );
+
+        add_settings_section(
+            'fsdm_redirect_sync_section',
+            __('301 Redirect Integration', 'flux360-precision-delete'),
+            [$this, 'redirect_sync_section_callback'],
+            'fsdm_settings_page'
+        );
+
+        add_settings_field(
+            $this->redirect_option_name,
+            __('Redirect Storage & Sync Mode', 'flux360-precision-delete'),
+            [$this, 'redirect_handler_render'],
+            'fsdm_settings_page',
+            'fsdm_redirect_sync_section'
+        );
+    }
+
+    public function redirect_sync_section_callback() {
+        echo '<p>' . esc_html__('Choose whether Precision Delete manages 301 redirects internally or forwards new rules to an active SEO/redirect plugin.', 'flux360-precision-delete') . '</p>';
+    }
+
+    public function redirect_handler_render() {
+        $current = RedirectSync::get_active_handler();
+        $handlers = RedirectSync::get_supported_handlers();
+
+        echo '<fieldset class="fsdm-role-list">';
+        foreach ($handlers as $slug => $label) {
+            $available = RedirectSync::is_handler_available($slug);
+            $checked = ($current === $slug) ? 'checked="checked"' : '';
+            $disabled = (!$available && $current !== $slug) ? 'disabled="disabled"' : '';
+
+            echo '<label class="fsdm-role-item">';
+            echo '<input type="radio" name="' . esc_attr($this->redirect_option_name) . '" value="' . esc_attr($slug) . '" ' . $checked . ' ' . $disabled . ' /> '; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+            echo '<span>' . esc_html($label) . '</span> ';
+            if ('internal' !== $slug) {
+                if ($available) {
+                    echo '<span class="stock-badge is-instock">' . esc_html__('Detected', 'flux360-precision-delete') . '</span>';
+                } else {
+                    echo '<span class="type-badge">' . esc_html__('Not Active', 'flux360-precision-delete') . '</span>';
+                }
+            }
+            echo '</label>';
+        }
+        echo '</fieldset>';
+        echo '<p class="description">' . esc_html__('When synced to Redirection, Rank Math SEO, or Yoast SEO Premium, new 301 redirects created during deletion are written directly to that plugin without duplicates, and restoring items from Trash Manager removes them safely.', 'flux360-precision-delete') . '</p>';
+    }
+
+    public function sanitize_redirect_handler($input) {
+        $val = sanitize_key((string) $input);
+        $supported = array_keys(RedirectSync::get_supported_handlers());
+        if (!in_array($val, $supported, true) || !RedirectSync::is_handler_available($val)) {
+            return 'internal';
+        }
+        return $val;
     }
 
     public function settings_section_callback() {

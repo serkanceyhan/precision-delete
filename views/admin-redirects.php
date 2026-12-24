@@ -6,9 +6,14 @@ if (!defined('ABSPATH')) {
 /**
  * Admin 301 Redirects Manager View.
  *
- * @var array $fsdm_redirect_map Map of source URL => target URL.
+ * @var array  $fsdm_redirect_map    Map of source URL => target URL.
+ * @var string $fsdm_active_handler  Active redirect sync handler slug.
+ * @var array  $fsdm_handler_labels  Supported handler labels.
  */
-$fsdm_redirect_map = isset($fsdm_redirect_map) && is_array($fsdm_redirect_map) ? $fsdm_redirect_map : [];
+$fsdm_redirect_map   = isset($fsdm_redirect_map) && is_array($fsdm_redirect_map) ? $fsdm_redirect_map : [];
+$fsdm_active_handler = isset($fsdm_active_handler) ? (string) $fsdm_active_handler : 'internal';
+$fsdm_handler_labels = isset($fsdm_handler_labels) && is_array($fsdm_handler_labels) ? $fsdm_handler_labels : [];
+$fsdm_handler_label  = isset($fsdm_handler_labels[$fsdm_active_handler]) ? $fsdm_handler_labels[$fsdm_active_handler] : $fsdm_active_handler;
 ?>
 
 <div class="wrap fsdm-wrap">
@@ -19,6 +24,21 @@ $fsdm_redirect_map = isset($fsdm_redirect_map) && is_array($fsdm_redirect_map) ?
         __('Manage active 301 redirects created automatically on deletion or added manually. Redirects trigger when a visitor hits a deleted (404) URL.', 'flux360-precision-delete')
     );
     ?>
+
+    <?php if ('internal' !== $fsdm_active_handler): ?>
+        <div class="notice notice-info inline" style="margin:0 0 16px;">
+            <p>
+                <strong><?php esc_html_e('External 301 Sync Active:', 'flux360-precision-delete'); ?></strong>
+                <?php
+                printf(
+                    /* translators: %s: third-party redirect plugin label */
+                    esc_html__('New 301 redirects created during deletion are automatically forwarded to %s. Any local rules stored in Precision Delete are listed below and can be exported anytime.', 'flux360-precision-delete'),
+                    esc_html($fsdm_handler_label)
+                );
+                ?>
+            </p>
+        </div>
+    <?php endif; ?>
 
     <div class="fsdm-card">
         <div class="fsdm-card-header">
@@ -98,6 +118,12 @@ $fsdm_redirect_map = isset($fsdm_redirect_map) && is_array($fsdm_redirect_map) ?
                         </button>
                         <button type="button" id="fsdm-export-redirects-csv" class="button">
                             <?php esc_html_e('Export CSV', 'flux360-precision-delete'); ?>
+                        </button>
+                        <button type="button" id="fsdm-export-redirection-csv" class="button">
+                            <?php esc_html_e('Export for Redirection', 'flux360-precision-delete'); ?>
+                        </button>
+                        <button type="button" id="fsdm-export-rankmath-csv" class="button">
+                            <?php esc_html_e('Export for Rank Math', 'flux360-precision-delete'); ?>
                         </button>
                     </div>
                     <div class="fsdm-toolbar-group">
