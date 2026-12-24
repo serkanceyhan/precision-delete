@@ -952,27 +952,70 @@ jQuery(document).ready(function ($) {
             deleteRedirectSources(sources);
         });
 
-        $('#fsdm-export-redirects-csv').on('click', function () {
-            const rows = [['Source URL', 'Target URL', 'HTTP Status']];
-            $('.fsdm-redirect-row').each(function () {
-                const src = String($(this).data('source') || '').replace(/"/g, '""');
-                const tgt = String($(this).find('.fsdm-redirect-target-input').val() || '').replace(/"/g, '""');
-                rows.push([`"${src}"`, `"${tgt}"`, '301']);
-            });
-            if (rows.length <= 1) {
+        const extractRelativePath = (rawUrl, stripLeadingSlash) => {
+            let path = String(rawUrl || '').trim();
+            try {
+                if (/^https?:\/\//i.test(path)) {
+                    const parsed = new URL(path);
+                    path = parsed.pathname + (parsed.search || '');
+                }
+            } catch (e) {
+                // Keep raw value if URL parsing fails
+            }
+            if (stripLeadingSlash) {
+                return path.replace(/^\/+|\/+$/g, '');
+            }
+            return path.startsWith('/') ? path : '/' + path;
+        };
+
+        const downloadRedirectCsv = (filename, rows) => {
+            if (!rows || rows.length <= 1) {
                 alert(fsdm_vars.strings.no_results || 'No results found.');
                 return;
             }
-            const csv = rows.map(r => r.join(',')).join('\n');
+            const csv = rows.map(r => r.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(',')).join('\n');
             const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
             const url = URL.createObjectURL(blob);
             const link = document.createElement('a');
             link.href = url;
-            link.download = 'precision-delete-redirects.csv';
+            link.download = filename;
             document.body.appendChild(link);
             link.click();
             document.body.removeChild(link);
             URL.revokeObjectURL(url);
+        };
+
+        const collectRedirectRows = () => {
+            const list = [];
+            $('.fsdm-redirect-row').each(function () {
+                list.push({
+                    source: String($(this).data('source') || ''),
+                    target: String($(this).find('.fsdm-redirect-target-input').val() || '')
+                });
+            });
+            return list;
+        };
+
+        $('#fsdm-export-redirects-csv').on('click', function () {
+            const rows = [['Source URL', 'Target URL', 'HTTP Status']];
+            collectRedirectRows().forEach(item => rows.push([item.source, item.target, '301']));
+            downloadRedirectCsv('precision-delete-redirects.csv', rows);
+        });
+
+        $('#fsdm-export-redirection-csv').on('click', function () {
+            const rows = [['source', 'target', 'regex', 'code', 'type', 'match', 'hits', 'title', 'status']];
+            collectRedirectRows().forEach(item => {
+                rows.push([extractRelativePath(item.source, false), item.target, '0', '301', 'url', 'url', '0', 'Precision Delete', 'enabled']);
+            });
+            downloadRedirectCsv('redirection-import.csv', rows);
+        });
+
+        $('#fsdm-export-rankmath-csv').on('click', function () {
+            const rows = [['source', 'matching', 'destination', 'type', 'category', 'status']];
+            collectRedirectRows().forEach(item => {
+                rows.push([extractRelativePath(item.source, true), 'exact', item.target, '301', 'Precision Delete', 'active']);
+            });
+            downloadRedirectCsv('rank-math-redirections.csv', rows);
         });
 
         $('#fsdm-import-redirects-btn').on('click', function () {
