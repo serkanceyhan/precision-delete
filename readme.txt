@@ -3,7 +3,7 @@ Contributors: flux360, serkanceyhan
 Tags: bulk delete, woocommerce, 301 redirect, wpml, cleanup
 Requires at least: 5.8
 Tested up to: 7.2
-Stable tag: 3.2.2
+Stable tag: 3.3.0
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
@@ -20,10 +20,12 @@ Deleting products manually on **WPML** or **Polylang** stores—while tracking d
 
 ### Key Features
 
-* **Bulk Delete by SKU, Title, or Stock Status:** Paste hundreds of SKUs or product/post titles (one per line) using Exact, Contains, or Starts With logic—or leave the box blank to browse directly by Stock Status, Post Status, Date Range, and Language.
+* **Bulk Delete by SKU, Title, URL, or Stock Status:** Paste hundreds of SKUs, titles, or full URLs (one per line) using Exact, Contains, or Starts With logic—upload a CSV file with optional custom 301 targets—or leave the box blank to browse directly by Stock Status, Post Status, Date Range, and Language.
+* **CSV Bulk Import (Smart Search & 301 Redirects):** Upload `.csv` files (comma, semicolon, or tab delimited, with UTF-8 BOM support) to stage items by SKU, title, or URL with optional per-row 301 `redirect_url` overrides, or bulk-import `source_url, target_url` rules into the 301 Redirect Manager with duplicate skip/overwrite controls and self-redirect loop protection.
+* **Rank Math, Yoast SEO Premium & Redirection Sync:** Choose whether newly created 301 redirects are managed by Precision Delete's built-in handler or synced natively to **Redirection**, **Rank Math SEO**, or **Yoast SEO Premium** (including automatic rule cleanup when restoring items from Trash), plus 1-click CSV export presets for Redirection and Rank Math.
 * **Multilingual Sync (WPML & Polylang):** Automatically detects linked product and post translations, deduplicates groups cleanly, and lets you remove all or selected language versions together.
 * **Automatic 301 Redirects:** Automatically redirects deleted product or post URLs to their primary category (`product_cat` or `category`) or any custom URL you edit inline before deleting.
-* **Built-in 301 Redirect Manager:** Search, add, edit, delete, and export (CSV) all active 301 redirects from one dedicated screen.
+* **Built-in 301 Redirect Manager:** Search, add, edit, delete, bulk-import (CSV), and export (Standard, Redirection, or Rank Math CSV) all active 301 redirects from one dedicated screen.
 * **Precision Filters & Custom Post Types:** Filter by Post Type (WooCommerce Products, Posts, Pages, public CPTs, Media Library), Post Status (Published, Draft, Private, Pending, Scheduled), WooCommerce Stock Status, and Date Range.
 * **Safe Unused Media Cleanup:** Optionally delete featured images and WooCommerce gallery images during permanent deletion — only after verifying they are not used by any other post, product gallery, or post content.
 * **Chunked AJAX Batching:** Processes large selections in sequential batches with a live progress bar to prevent `max_input_vars` truncation and 504 gateway timeouts.
@@ -57,7 +59,7 @@ Deleting products manually on **WPML** or **Polylang** stores—while tracking d
 1. Open **Precision Delete** in your admin menu.
 2. Choose **Match Logic** (`Exact Match`, `Contains`, or `Starts With`) and **Search In** (`Auto`, `SKU Only`, or `Name Only`).
 3. Select the **Content Types** (Products, Posts, Pages, Custom Post Types, or Media Library), **Status**, **Stock Status** (for WooCommerce Products), **Date Range**, and **Language** (if WPML or Polylang is active).
-4. Paste your SKUs or titles in the text area (one per line) — or leave it blank to browse directly using your selected filters — and click **Start Smart Search**.
+4. Paste your SKUs, titles, or URLs in the text area (one per line)—upload a `.csv` file with optional `redirect_url` targets—or leave it blank to browse directly using your selected filters, then click **Start Smart Search**.
 
 **Step 2: Review Matches, Translations & 301 Targets**
 
@@ -73,7 +75,8 @@ Deleting products manually on **WPML** or **Polylang** stores—while tracking d
 
 **Step 4: Manage 301 Redirects & Trash**
 
-* Open **Precision Delete -> 301 Redirects** to search, add, edit, delete, or export active 301 rules to CSV.
+* Open **Precision Delete -> 301 Redirects** to search, add, edit, delete, bulk-import from CSV, or export active 301 rules to Standard, Redirection, or Rank Math CSV formats.
+* Open **Precision Delete -> Settings** to choose your preferred **301 Redirect Integration** handler (Built-in, Redirection, Rank Math SEO, or Yoast SEO Premium) and role access controls.
 * Open **Precision Delete -> Trash Manager** to bulk restore trashed items (which automatically clears their 301 redirect) or permanently delete them.
 
 == Frequently Asked Questions ==
@@ -93,6 +96,12 @@ When you restore an item via the Trash Manager, the plugin automatically removes
 = How do I bulk delete out-of-stock WooCommerce products with 301 redirects? =
 Ensure **Products** is checked under Content Types, set **Stock Status** to `Out of Stock`, leave the SKU/title box blank (or combine it with SKUs/dates), and click **Start Smart Search**. Review the auto-suggested category 301 targets and delete in safe batches.
 
+= Does it work with Rank Math, Yoast SEO Premium, or the Redirection plugin? =
+Yes. Go to **Precision Delete -> Settings -> 301 Redirect Integration** to forward 301 redirects created during deletion directly into **Redirection**, **Rank Math SEO**, or **Yoast SEO Premium**. Restoring a trashed item also removes the synced rule automatically. You can also export local rules with 1-click Redirection or Rank Math CSV presets from the 301 Redirect Manager.
+
+= Can I import a CSV file of SKUs, URLs, or 301 redirects? =
+Yes. On the Smart Search dashboard, upload a `.csv` file containing SKUs, titles, or URLs (plus an optional `redirect_url` column to pre-fill custom 301 destinations). On the 301 Redirect Manager page, upload a `source_url, target_url` CSV file to bulk-import rules with duplicate skip or overwrite options.
+
 = Does it work with both WPML and Polylang? =
 Yes. Both WPML and Polylang are supported across Smart Search, filter-only search, translation group deduplication, and the Floating Delete Cart — letting you delete all or selected language versions cleanly together.
 
@@ -106,6 +115,13 @@ Yes. Both WPML and Polylang are supported across Smart Search, filter-only searc
 6. Floating Delete Cart widget directly inside WooCommerce Products and WordPress list tables.
 
 == Changelog ==
+
+= 3.3.0 =
+* Feature: Added **CSV Bulk Import** to Smart Search (`identifier`/`sku`/`title`/`url` with optional `redirect_url` override) and **301 Redirect Manager** (`source_url`, `target_url` with skip/overwrite duplicate modes, delimiter & UTF-8 BOM detection, and self-redirect loop protection).
+* Feature: Added URL lookup support in Smart Search so pasted or imported full product/post URLs resolve directly to their matching items.
+* Feature: Added native **301 Redirect Sync** with **Redirection**, **Rank Math SEO**, and **Yoast SEO Premium** via **Settings -> 301 Redirect Integration**, including live plugin detection badges, duplicate-safe rule creation/updates, and automatic rule removal on Trash restore.
+* Feature: Added 1-click **Redirection CSV** and **Rank Math CSV** export presets plus an active external-sync status notice in the **301 Redirect Manager**.
+* Maintenance: Updated `uninstall.php` to clean up the new `fsdm_redirect_handler` option on plugin removal.
 
 = 3.2.2 =
 * Compatibility: Updated `Tested up to` header to WordPress `7.2` following WordPress 7.2 & PHP 8.6 readiness review.
@@ -161,3 +177,8 @@ Yes. Both WPML and Polylang are supported across Smart Search, filter-only searc
 
 = 2.0.5 =
 * Fix: Resolved PHPCS warnings and improved security headers.
+
+== Upgrade Notice ==
+
+= 3.3.0 =
+Adds CSV Bulk Import for Smart Search and 301 Redirect Manager, URL matching, and native 301 redirect synchronization with Redirection, Rank Math SEO, and Yoast SEO Premium.
