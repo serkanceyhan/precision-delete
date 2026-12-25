@@ -79,6 +79,7 @@ class Assets {
         wp_localize_script($this->plugin_name . '-js', 'fsdm_vars', [
             'ajaxurl'  => admin_url('admin-ajax.php'),
             'nonce'    => wp_create_nonce($this->ajax_nonce_action),
+            'home_host' => strtolower((string) wp_parse_url(home_url('/'), PHP_URL_HOST)),
             'languages' => $languages,
             'current_lang' => $this->get_current_admin_lang(),
             'strings'  => [
@@ -119,6 +120,9 @@ class Assets {
                 'csv_truncated'        => __('Row limit (2,000) reached; only the first 2,000 rows were loaded.', 'flux360-precision-delete'),
                 'csv_import_summary'   => __('Imported: %1$d, Updated: %2$d, Skipped: %3$d, Conflicts/Invalid: %4$d.', 'flux360-precision-delete'),
                 'reload_table'         => __('Reload Table', 'flux360-precision-delete'),
+                'self_redirect_error'  => __('Self-redirect blocked: Source URL and Target URL point to the same location.', 'flux360-precision-delete'),
+                'direct_loop_error'    => __('Redirect loop detected: Target URL already redirects back to Source URL.', 'flux360-precision-delete'),
+                'redirect_saved_warn'  => __('301 Redirect saved with warning:', 'flux360-precision-delete'),
             ]
         ]);
     }

@@ -3,6 +3,7 @@
 namespace SmartDeleteManager\Admin;
 
 use SmartDeleteManager\Database\Query;
+use SmartDeleteManager\Frontend\Redirects;
 use SmartDeleteManager\Frontend\RedirectSync;
 
 if (!defined('ABSPATH')) {
@@ -654,6 +655,7 @@ class Ajax {
             $redirect_map = [];
         }
         $map_changed = false;
+        $removed_stat_keys = [];
 
         foreach ($ids_raw as $id) {
             $id = intval($id);
@@ -680,6 +682,7 @@ class Ajax {
                     foreach ($keys_to_remove as $key) {
                         if (isset($redirect_map[$key])) {
                             unset($redirect_map[$key]);
+                            $removed_stat_keys[] = $key;
                             $map_changed = true;
                         }
                     }
@@ -692,6 +695,9 @@ class Ajax {
 
         if ($map_changed) {
             update_option('fsdm_redirect_map', $redirect_map, false);
+        }
+        if (!empty($removed_stat_keys)) {
+            Redirects::remove_stats_keys($removed_stat_keys);
         }
 
         Query::invalidate_cache();
@@ -787,25 +793,29 @@ class Ajax {
             wp_send_json_error(__('Both Source URL and Target URL must be valid URLs or root-relative paths.', 'flux360-precision-delete'));
         }
 
-        if (rtrim($source, '/') === rtrim($target, '/')) {
-            wp_send_json_error(__('Source URL and Target URL cannot be identical.', 'flux360-precision-delete'));
-        }
-
         $redirect_map = get_option('fsdm_redirect_map', []);
         if (!is_array($redirect_map)) {
             $redirect_map = [];
         }
 
+        $validation = Redirects::validate_rule($source, $target, $redirect_map, $original_source, true);
+        if (!$validation['valid']) {
+            wp_send_json_error($validation['error']);
+        }
+
         if ('' !== $original_source && $original_source !== $source && isset($redirect_map[$original_source])) {
             unset($redirect_map[$original_source]);
+            Redirects::rename_stats_key($original_source, $source);
         }
 
         $redirect_map[$source] = $target;
         update_option('fsdm_redirect_map', $redirect_map, false);
 
         wp_send_json_success([
-            'source' => $source,
-            'target' => $target,
+            'source'   => $source,
+            'target'   => $target,
+            'warnings' => $validation['warnings'],
+            'conflict' => $validation['conflict'],
         ]);
     }
 
@@ -827,16 +837,19 @@ class Ajax {
         }
 
         $removed = 0;
+        $removed_keys = [];
         foreach ($sources_raw as $src) {
             $key = trim((string) $src);
             if ('' !== $key && isset($redirect_map[$key])) {
                 unset($redirect_map[$key]);
+                $removed_keys[] = $key;
                 $removed++;
             }
         }
 
         if ($removed > 0) {
             update_option('fsdm_redirect_map', $redirect_map, false);
+            Redirects::remove_stats_keys($removed_keys);
         }
 
         wp_send_json_success(['removed' => $removed]);
@@ -974,7 +987,7 @@ class Ajax {
 
         $norm_index = [];
         foreach ($redirect_map as $existing_source => $existing_target) {
-            $norm_index[rtrim((string) $existing_source, '/')] = (string) $existing_source;
+            $norm_index[Redirects::normalize_compare_key($existing_source)] = (string) $existing_source;
         }
 
         $imported  = 0;
@@ -1001,29 +1014,31 @@ class Ajax {
                 continue;
             }
 
-            $norm_source = rtrim($source, '/');
-            $norm_target = rtrim($target, '/');
+            $norm_source = Redirects::normalize_compare_key($source);
+            $existing_key = isset($norm_index[$norm_source]) ? $norm_index[$norm_source] : '';
 
-            if ($norm_source === $norm_target) {
+            if ('' !== $existing_key && 'overwrite' !== $conflict_mode) {
+                $skipped++;
+                continue;
+            }
+
+            $validation = Redirects::validate_rule($source, $target, $redirect_map, $existing_key, false);
+            if (!$validation['valid']) {
                 $conflicts++;
                 if (count($errors) < 10) {
                     $errors[] = sprintf(
-                        /* translators: %d: CSV row number */
-                        __('Row %d: Source URL and Target URL cannot be identical.', 'flux360-precision-delete'),
-                        $row_num
+                        /* translators: 1: CSV row number, 2: validation error reason */
+                        __('Row %1$d: %2$s', 'flux360-precision-delete'),
+                        $row_num,
+                        $validation['error']
                     );
                 }
                 continue;
             }
 
-            if (isset($norm_index[$norm_source])) {
-                $existing_key = $norm_index[$norm_source];
-                if ('overwrite' === $conflict_mode) {
-                    $redirect_map[$existing_key] = $target;
-                    $updated++;
-                } else {
-                    $skipped++;
-                }
+            if ('' !== $existing_key) {
+                $redirect_map[$existing_key] = $target;
+                $updated++;
                 continue;
             }
 

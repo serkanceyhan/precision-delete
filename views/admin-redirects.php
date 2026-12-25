@@ -6,14 +6,22 @@ if (!defined('ABSPATH')) {
 /**
  * Admin 301 Redirects Manager View.
  *
- * @var array  $fsdm_redirect_map    Map of source URL => target URL.
- * @var string $fsdm_active_handler  Active redirect sync handler slug.
- * @var array  $fsdm_handler_labels  Supported handler labels.
+ * @var array  $fsdm_redirect_map          Map of source URL => target URL.
+ * @var string $fsdm_active_handler        Active redirect sync handler slug.
+ * @var array  $fsdm_handler_labels        Supported handler labels.
+ * @var bool   $fsdm_hit_tracking_enabled  Whether frontend hit tracking is active.
+ * @var array  $fsdm_redirect_stats        Map of source URL => ['hits' => int, 'last_hit' => string].
+ * @var array  $fsdm_rule_issues           Map of source URL => ['type' => string, 'label' => string, 'message' => string].
+ * @var string $fsdm_settings_url          URL to Precision Delete settings page.
  */
-$fsdm_redirect_map   = isset($fsdm_redirect_map) && is_array($fsdm_redirect_map) ? $fsdm_redirect_map : [];
-$fsdm_active_handler = isset($fsdm_active_handler) ? (string) $fsdm_active_handler : 'internal';
-$fsdm_handler_labels = isset($fsdm_handler_labels) && is_array($fsdm_handler_labels) ? $fsdm_handler_labels : [];
-$fsdm_handler_label  = isset($fsdm_handler_labels[$fsdm_active_handler]) ? $fsdm_handler_labels[$fsdm_active_handler] : $fsdm_active_handler;
+$fsdm_redirect_map         = isset($fsdm_redirect_map) && is_array($fsdm_redirect_map) ? $fsdm_redirect_map : [];
+$fsdm_active_handler       = isset($fsdm_active_handler) ? (string) $fsdm_active_handler : 'internal';
+$fsdm_handler_labels       = isset($fsdm_handler_labels) && is_array($fsdm_handler_labels) ? $fsdm_handler_labels : [];
+$fsdm_handler_label        = isset($fsdm_handler_labels[$fsdm_active_handler]) ? $fsdm_handler_labels[$fsdm_active_handler] : $fsdm_active_handler;
+$fsdm_hit_tracking_enabled = !empty($fsdm_hit_tracking_enabled);
+$fsdm_redirect_stats       = isset($fsdm_redirect_stats) && is_array($fsdm_redirect_stats) ? $fsdm_redirect_stats : [];
+$fsdm_rule_issues          = isset($fsdm_rule_issues) && is_array($fsdm_rule_issues) ? $fsdm_rule_issues : [];
+$fsdm_settings_url         = isset($fsdm_settings_url) ? (string) $fsdm_settings_url : admin_url('admin.php?page=flux360-precision-delete-settings');
 ?>
 
 <div class="wrap fsdm-wrap">
@@ -65,6 +73,7 @@ $fsdm_handler_label  = isset($fsdm_handler_labels[$fsdm_active_handler]) ? $fsdm
                     <span class="spinner fsdm-redirect-loader"></span>
                 </div>
             </div>
+            <div id="fsdm-redirect-form-notice" class="fsdm-csv-status is-hidden" role="alert"></div>
 
             <hr class="fsdm-divider" />
             <div class="fsdm-csv-import-section">
@@ -127,30 +136,68 @@ $fsdm_handler_label  = isset($fsdm_handler_labels[$fsdm_active_handler]) ? $fsdm
                         </button>
                     </div>
                     <div class="fsdm-toolbar-group">
+                        <?php if (!$fsdm_hit_tracking_enabled): ?>
+                            <span class="fsdm-muted-inline">
+                                <?php esc_html_e('Hit tracking disabled', 'flux360-precision-delete'); ?>
+                                (<a href="<?php echo esc_url($fsdm_settings_url); ?>"><?php esc_html_e('Settings', 'flux360-precision-delete'); ?></a>)
+                            </span>
+                        <?php endif; ?>
                         <input type="search" id="fsdm-redirect-filter" class="fsdm-filter-input" placeholder="<?php esc_attr_e('Filter redirects...', 'flux360-precision-delete'); ?>" />
                     </div>
                 </div>
 
                 <div class="fsdm-table-wrap">
-                    <table class="wp-list-table widefat fixed striped" id="fsdm-redirects-table">
+                    <table class="wp-list-table widefat fixed striped" id="fsdm-redirects-table" data-hit-tracking="<?php echo $fsdm_hit_tracking_enabled ? '1' : '0'; ?>">
                         <thead>
                             <tr>
                                 <th style="width:32px;"><input type="checkbox" id="fsdm-redirect-check-all"></th>
                                 <th><?php esc_html_e('Source URL', 'flux360-precision-delete'); ?></th>
                                 <th><?php esc_html_e('Target URL (301)', 'flux360-precision-delete'); ?></th>
+                                <?php if ($fsdm_hit_tracking_enabled): ?>
+                                    <th style="width:85px;"><?php esc_html_e('Hits', 'flux360-precision-delete'); ?></th>
+                                    <th style="width:155px;"><?php esc_html_e('Last Hit', 'flux360-precision-delete'); ?></th>
+                                <?php endif; ?>
                                 <th style="width:170px;"><?php esc_html_e('Actions', 'flux360-precision-delete'); ?></th>
                             </tr>
                         </thead>
                         <tbody>
                             <?php foreach ($fsdm_redirect_map as $fsdm_source => $fsdm_target): ?>
-                                <tr class="fsdm-redirect-row" data-source="<?php echo esc_attr($fsdm_source); ?>">
+                                <?php
+                                $fsdm_row_stat  = isset($fsdm_redirect_stats[$fsdm_source]) && is_array($fsdm_redirect_stats[$fsdm_source]) ? $fsdm_redirect_stats[$fsdm_source] : [];
+                                $fsdm_row_hits  = isset($fsdm_row_stat['hits']) ? intval($fsdm_row_stat['hits']) : 0;
+                                $fsdm_row_last  = isset($fsdm_row_stat['last_hit']) ? (string) $fsdm_row_stat['last_hit'] : '';
+                                $fsdm_row_issue = isset($fsdm_rule_issues[$fsdm_source]) && is_array($fsdm_rule_issues[$fsdm_source]) ? $fsdm_rule_issues[$fsdm_source] : null;
+                                ?>
+                                <tr class="fsdm-redirect-row" data-source="<?php echo esc_attr($fsdm_source); ?>" data-hits="<?php echo esc_attr((string) $fsdm_row_hits); ?>" data-last-hit="<?php echo esc_attr($fsdm_row_last); ?>">
                                     <td><input type="checkbox" class="fsdm-redirect-select" value="<?php echo esc_attr($fsdm_source); ?>"></td>
                                     <td class="fsdm-source-cell">
                                         <code><?php echo esc_html($fsdm_source); ?></code>
+                                        <?php if ($fsdm_row_issue): ?>
+                                            <div class="fsdm-conflict-wrap">
+                                                <span class="fsdm-conflict-badge <?php echo ('error' === $fsdm_row_issue['type']) ? 'is-error' : 'is-warning'; ?>" title="<?php echo esc_attr($fsdm_row_issue['message']); ?>">
+                                                    <?php echo esc_html($fsdm_row_issue['label']); ?>
+                                                </span>
+                                            </div>
+                                        <?php endif; ?>
                                     </td>
                                     <td>
                                         <input type="url" class="fsdm-redirect-target-input fsdm-url-input" value="<?php echo esc_attr($fsdm_target); ?>" />
+                                        <div class="fsdm-row-notice is-hidden" role="alert"></div>
                                     </td>
+                                    <?php if ($fsdm_hit_tracking_enabled): ?>
+                                        <td class="fsdm-hits-cell">
+                                            <span class="fsdm-hit-badge <?php echo ($fsdm_row_hits > 0) ? 'has-hits' : ''; ?>">
+                                                <?php echo esc_html(number_format_i18n($fsdm_row_hits)); ?>
+                                            </span>
+                                        </td>
+                                        <td class="fsdm-last-hit-cell">
+                                            <?php if ('' !== $fsdm_row_last): ?>
+                                                <span class="fsdm-last-hit-date"><?php echo esc_html($fsdm_row_last); ?></span>
+                                            <?php else: ?>
+                                                <span class="fsdm-muted"><?php esc_html_e('Never', 'flux360-precision-delete'); ?></span>
+                                            <?php endif; ?>
+                                        </td>
+                                    <?php endif; ?>
                                     <td>
                                         <div class="fsdm-row-actions-inline">
                                             <button type="button" class="button fsdm-update-redirect-btn">

@@ -795,12 +795,93 @@
     border-left-color: #1e6b34;
 }
 
+.fsdm-csv-status.is-warning {
+    background: #fcf9e8;
+    border-color: #f0d78c;
+    border-left-color: #dba617;
+}
+
 .fsdm-csv-error-list {
     margin: 6px 0 0 18px;
     padding: 0;
     list-style: disc;
     font-size: 12px;
     color: #50575e;
+}
+
+.fsdm-row-notice {
+    margin-top: 6px;
+    padding: 5px 8px;
+    border-radius: 4px;
+    font-size: 12px;
+    line-height: 1.4;
+}
+
+.fsdm-row-notice.is-error {
+    background: #fcf0f1;
+    border: 1px solid #f2b6b7;
+    color: #8a1f20;
+}
+
+.fsdm-row-notice.is-warning {
+    background: #fcf9e8;
+    border: 1px solid #f0d78c;
+    color: #705000;
+}
+
+.fsdm-hit-badge {
+    display: inline-block;
+    min-width: 28px;
+    text-align: center;
+    padding: 2px 7px;
+    border-radius: 10px;
+    background: #f0f0f1;
+    color: #50575e;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.fsdm-hit-badge.has-hits {
+    background: #e7f3fe;
+    color: #135e96;
+}
+
+.fsdm-last-hit-date {
+    font-size: 12px;
+    color: #50575e;
+    white-space: nowrap;
+}
+
+.fsdm-conflict-wrap {
+    margin-top: 5px;
+}
+
+.fsdm-conflict-badge {
+    display: inline-block;
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+    cursor: help;
+}
+
+.fsdm-conflict-badge.is-error {
+    background: #fcf0f1;
+    color: #b32d2e;
+    border: 1px solid #f2b6b7;
+}
+
+.fsdm-conflict-badge.is-warning {
+    background: #fcf9e8;
+    color: #826200;
+    border: 1px solid #f0d78c;
+}
+
+.fsdm-muted-inline {
+    font-size: 12px;
+    color: #646970;
 }
 
 

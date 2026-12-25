@@ -824,6 +824,118 @@ jQuery(document).ready(function ($) {
     // 301 Redirect Manager Logic
     // ==========================================
     if ($('#fsdm-new-source').length) {
+        const normalizeCompareUrl = (rawUrl) => {
+            const val = String(rawUrl || '').trim();
+            if (!val) return '';
+            const homeHost = String(fsdm_vars.home_host || window.location.hostname || '').toLowerCase();
+            try {
+                const parsed = new URL(val, window.location.origin);
+                let path = decodeURIComponent(parsed.pathname || '/');
+                path = '/' + path.replace(/^\/+/, '');
+                path = path === '/' ? '/' : path.replace(/\/+$/, '');
+                const query = parsed.search || '';
+                const host = (parsed.hostname || '').toLowerCase();
+                if (!host || (homeHost && host === homeHost)) {
+                    return (path + query).toLowerCase();
+                }
+                return (parsed.protocol + '//' + host + path + query).toLowerCase();
+            } catch (e) {
+                return val.replace(/\/+$/, '').toLowerCase();
+            }
+        };
+
+        const validateRedirectClientSide = (sourceUrl, targetUrl, excludeSource) => {
+            const normSource = normalizeCompareUrl(sourceUrl);
+            const normTarget = normalizeCompareUrl(targetUrl);
+            if (!normSource || !normTarget) {
+                return null;
+            }
+            if (normSource === normTarget) {
+                return fsdm_vars.strings.self_redirect_error || 'Self-redirect blocked: Source URL and Target URL point to the same location.';
+            }
+
+            const edges = {};
+            const excludeNorm = excludeSource ? normalizeCompareUrl(excludeSource) : '';
+            $('.fsdm-redirect-row').each(function () {
+                const rowSrc = String($(this).data('source') || '');
+                const rowTgt = String($(this).find('.fsdm-redirect-target-input').val() || '');
+                const kSrc = normalizeCompareUrl(rowSrc);
+                const kTgt = normalizeCompareUrl(rowTgt);
+                if (kSrc && kTgt && kSrc !== excludeNorm) {
+                    edges[kSrc] = kTgt;
+                }
+            });
+
+            const visited = { [normSource]: true };
+            let cursor = normTarget;
+            let hops = 0;
+            while (edges[cursor] && hops < 12) {
+                const next = edges[cursor];
+                if (next === normSource) {
+                    return fsdm_vars.strings.direct_loop_error || 'Redirect loop detected: Target URL already redirects back to Source URL.';
+                }
+                if (visited[cursor]) break;
+                visited[cursor] = true;
+                cursor = next;
+                hops++;
+            }
+
+            return null;
+        };
+
+        const showFormNotice = (type, message, includeReload) => {
+            const box = $('#fsdm-redirect-form-notice');
+            if (!message) {
+                box.addClass('is-hidden').removeClass('is-error is-warning is-success').empty();
+                return;
+            }
+            let html = `<div>${escapeHtml(message)}</div>`;
+            if (includeReload) {
+                html += `<div style="margin-top:8px;"><button type="button" class="button button-small fsdm-reload-redirects-btn">${escapeHtml(fsdm_vars.strings.reload_table || 'Reload Table')}</button></div>`;
+            }
+            box.removeClass('is-hidden is-error is-warning is-success')
+                .addClass(type === 'error' ? 'is-error' : (type === 'warning' ? 'is-warning' : 'is-success'))
+                .html(html);
+        };
+
+        const showRowNotice = (row, type, message) => {
+            const box = row.find('.fsdm-row-notice');
+            if (!message) {
+                box.addClass('is-hidden').removeClass('is-error is-warning').text('');
+                return;
+            }
+            box.removeClass('is-hidden is-error is-warning')
+                .addClass(type === 'error' ? 'is-error' : 'is-warning')
+                .text(message);
+        };
+
+        $('#fsdm-new-source, #fsdm-new-target').on('input', function () {
+            const sourceUrl = $('#fsdm-new-source').val().trim();
+            const targetUrl = $('#fsdm-new-target').val().trim();
+            if (!sourceUrl || !targetUrl) {
+                showFormNotice('', '');
+                return;
+            }
+            const clientErr = validateRedirectClientSide(sourceUrl, targetUrl, '');
+            if (clientErr) {
+                showFormNotice('error', clientErr, false);
+            } else {
+                showFormNotice('', '');
+            }
+        });
+
+        $(document).on('input', '.fsdm-redirect-target-input', function () {
+            const row = $(this).closest('.fsdm-redirect-row');
+            const sourceUrl = String(row.data('source') || '');
+            const targetUrl = $(this).val().trim();
+            const clientErr = validateRedirectClientSide(sourceUrl, targetUrl, sourceUrl);
+            if (clientErr) {
+                showRowNotice(row, 'error', clientErr);
+            } else {
+                showRowNotice(row, '', '');
+            }
+        });
+
         $('#fsdm-redirect-check-all').on('change', function () {
             $('.fsdm-redirect-select:visible').prop('checked', $(this).is(':checked'));
         });
@@ -841,10 +953,17 @@ jQuery(document).ready(function ($) {
             const sourceUrl = $('#fsdm-new-source').val().trim();
             const targetUrl = $('#fsdm-new-target').val().trim();
             if (!sourceUrl || !targetUrl) {
-                alert(fsdm_vars.strings.enter_urls || 'Please enter both Source URL and Target URL.');
+                showFormNotice('error', fsdm_vars.strings.enter_urls || 'Please enter both Source URL and Target URL.', false);
                 return;
             }
 
+            const clientErr = validateRedirectClientSide(sourceUrl, targetUrl, '');
+            if (clientErr) {
+                showFormNotice('error', clientErr, false);
+                return;
+            }
+
+            showFormNotice('', '');
             const btn = $(this);
             btn.prop('disabled', true);
             $('.fsdm-redirect-loader').addClass('is-active');
@@ -858,29 +977,42 @@ jQuery(document).ready(function ($) {
                 $('.fsdm-redirect-loader').removeClass('is-active');
                 btn.prop('disabled', false);
                 if (res && res.success) {
-                    location.reload();
+                    const warnings = (res.data && Array.isArray(res.data.warnings)) ? res.data.warnings : [];
+                    if (warnings.length > 0) {
+                        const prefix = fsdm_vars.strings.redirect_saved_warn || '301 Redirect saved with warning:';
+                        showFormNotice('warning', prefix + ' ' + warnings.join(' '), true);
+                    } else {
+                        location.reload();
+                    }
                 } else {
                     const msg = (res && typeof res.data === 'string') ? res.data : (fsdm_vars.strings.action_failed || 'Action failed.');
-                    alert(msg);
+                    showFormNotice('error', msg, false);
                 }
             }).fail(function () {
                 $('.fsdm-redirect-loader').removeClass('is-active');
                 btn.prop('disabled', false);
-                alert(fsdm_vars.strings.request_failed || 'Request failed. Please check your connection and try again.');
+                showFormNotice('error', fsdm_vars.strings.request_failed || 'Request failed. Please check your connection and try again.', false);
             });
         });
 
         $(document).on('click', '.fsdm-update-redirect-btn', function () {
             const btn = $(this);
             const row = btn.closest('.fsdm-redirect-row');
-            const sourceUrl = row.data('source');
+            const sourceUrl = String(row.data('source') || '');
             const targetUrl = row.find('.fsdm-redirect-target-input').val().trim();
 
             if (!targetUrl) {
-                alert(fsdm_vars.strings.enter_urls || 'Please enter both Source URL and Target URL.');
+                showRowNotice(row, 'error', fsdm_vars.strings.enter_urls || 'Please enter both Source URL and Target URL.');
                 return;
             }
 
+            const clientErr = validateRedirectClientSide(sourceUrl, targetUrl, sourceUrl);
+            if (clientErr) {
+                showRowNotice(row, 'error', clientErr);
+                return;
+            }
+
+            showRowNotice(row, '', '');
             btn.prop('disabled', true);
             $.post(fsdm_vars.ajaxurl, {
                 action: 'fsdm_save_redirect',
@@ -891,16 +1023,22 @@ jQuery(document).ready(function ($) {
             }, function (res) {
                 btn.prop('disabled', false);
                 if (res && res.success) {
+                    const warnings = (res.data && Array.isArray(res.data.warnings)) ? res.data.warnings : [];
+                    if (warnings.length > 0) {
+                        showRowNotice(row, 'warning', warnings.join(' '));
+                    } else {
+                        showRowNotice(row, '', '');
+                    }
                     const originalText = btn.text();
                     btn.text('✓');
                     setTimeout(function () { btn.text(originalText); }, 1200);
                 } else {
                     const msg = (res && typeof res.data === 'string') ? res.data : (fsdm_vars.strings.action_failed || 'Action failed.');
-                    alert(msg);
+                    showRowNotice(row, 'error', msg);
                 }
             }).fail(function () {
                 btn.prop('disabled', false);
-                alert(fsdm_vars.strings.request_failed || 'Request failed. Please check your connection and try again.');
+                showRowNotice(row, 'error', fsdm_vars.strings.request_failed || 'Request failed. Please check your connection and try again.');
             });
         });
 
@@ -990,22 +1128,33 @@ jQuery(document).ready(function ($) {
             $('.fsdm-redirect-row').each(function () {
                 list.push({
                     source: String($(this).data('source') || ''),
-                    target: String($(this).find('.fsdm-redirect-target-input').val() || '')
+                    target: String($(this).find('.fsdm-redirect-target-input').val() || ''),
+                    hits: String($(this).data('hits') || '0'),
+                    last_hit: String($(this).data('last-hit') || '')
                 });
             });
             return list;
         };
 
         $('#fsdm-export-redirects-csv').on('click', function () {
-            const rows = [['Source URL', 'Target URL', 'HTTP Status']];
-            collectRedirectRows().forEach(item => rows.push([item.source, item.target, '301']));
+            const trackHits = String($('#fsdm-redirects-table').data('hit-tracking')) === '1';
+            const rows = trackHits
+                ? [['Source URL', 'Target URL', 'HTTP Status', 'Hits', 'Last Hit']]
+                : [['Source URL', 'Target URL', 'HTTP Status']];
+            collectRedirectRows().forEach(item => {
+                if (trackHits) {
+                    rows.push([item.source, item.target, '301', item.hits, item.last_hit]);
+                } else {
+                    rows.push([item.source, item.target, '301']);
+                }
+            });
             downloadRedirectCsv('precision-delete-redirects.csv', rows);
         });
 
         $('#fsdm-export-redirection-csv').on('click', function () {
             const rows = [['source', 'target', 'regex', 'code', 'type', 'match', 'hits', 'title', 'status']];
             collectRedirectRows().forEach(item => {
-                rows.push([extractRelativePath(item.source, false), item.target, '0', '301', 'url', 'url', '0', 'Precision Delete', 'enabled']);
+                rows.push([extractRelativePath(item.source, false), item.target, '0', '301', 'url', 'url', item.hits || '0', 'Precision Delete', 'enabled']);
             });
             downloadRedirectCsv('redirection-import.csv', rows);
         });

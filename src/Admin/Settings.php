@@ -2,6 +2,7 @@
 
 namespace SmartDeleteManager\Admin;
 
+use SmartDeleteManager\Frontend\Redirects;
 use SmartDeleteManager\Frontend\RedirectSync;
 
 if (!defined('ABSPATH')) {
@@ -12,6 +13,7 @@ class Settings {
 
     private $option_name = 'fsdm_access_capability';
     private $redirect_option_name = RedirectSync::OPTION_HANDLER;
+    private $track_hits_option_name = Redirects::OPTION_TRACK_HITS;
 
     public function register_settings() {
         register_setting('fsdm_settings_group', $this->option_name, [
@@ -23,6 +25,12 @@ class Settings {
             'type' => 'string',
             'default' => 'internal',
             'sanitize_callback' => [$this, 'sanitize_redirect_handler'],
+        ]);
+
+        register_setting('fsdm_settings_group', $this->track_hits_option_name, [
+            'type' => 'string',
+            'default' => '1',
+            'sanitize_callback' => [$this, 'sanitize_track_hits'],
         ]);
 
         add_settings_section(
@@ -51,6 +59,14 @@ class Settings {
             $this->redirect_option_name,
             __('Redirect Storage & Sync Mode', 'flux360-precision-delete'),
             [$this, 'redirect_handler_render'],
+            'fsdm_settings_page',
+            'fsdm_redirect_sync_section'
+        );
+
+        add_settings_field(
+            $this->track_hits_option_name,
+            __('301 Hit Tracking', 'flux360-precision-delete'),
+            [$this, 'track_hits_render'],
             'fsdm_settings_page',
             'fsdm_redirect_sync_section'
         );
@@ -93,6 +109,22 @@ class Settings {
             return 'internal';
         }
         return $val;
+    }
+
+    public function track_hits_render() {
+        $enabled = Redirects::is_hit_tracking_enabled();
+        $checked = $enabled ? 'checked="checked"' : '';
+
+        echo '<input type="hidden" name="' . esc_attr($this->track_hits_option_name) . '" value="0" />';
+        echo '<label class="fsdm-role-item">';
+        echo '<input type="checkbox" name="' . esc_attr($this->track_hits_option_name) . '" value="1" ' . $checked . ' /> '; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+        echo '<span>' . esc_html__('Track 301 redirect hit counts and last-hit timestamps', 'flux360-precision-delete') . '</span>';
+        echo '</label>';
+        echo '<p class="description">' . esc_html__('Displays Hits and Last Hit columns in the 301 Redirect Manager for built-in redirects. Disable on high-traffic stores if you prefer zero database writes during frontend redirects.', 'flux360-precision-delete') . '</p>';
+    }
+
+    public function sanitize_track_hits($input) {
+        return (!empty($input) && '0' !== (string) $input) ? '1' : '0';
     }
 
     public function settings_section_callback() {
