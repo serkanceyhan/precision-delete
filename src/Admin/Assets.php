@@ -54,33 +54,11 @@ class Assets {
             true
         );
 
-        $languages = []; 
-        // Normalize language data to consistent key-value format (code => name)
-        if (defined('ICL_SITEPRESS_VERSION')) {
-            $raw = apply_filters('wpml_active_languages', NULL, 'orderby=id&order=desc'); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
-            if (is_array($raw)) {
-                foreach ($raw as $lang) {
-                    if (isset($lang['language_code']) && isset($lang['translated_name'])) {
-                        $languages[$lang['language_code']] = $lang['translated_name'];
-                    }
-                }
-            }
-        } elseif (function_exists('pll_the_languages')) {
-            $raw = pll_the_languages(['raw' => 1]);
-            if (is_array($raw)) {
-                foreach ($raw as $lang) {
-                    if (isset($lang['slug']) && isset($lang['name'])) {
-                        $languages[$lang['slug']] = $lang['name'];
-                    }
-                }
-            }
-        }
-
         wp_localize_script($this->plugin_name . '-js', 'fsdm_vars', [
             'ajaxurl'  => admin_url('admin-ajax.php'),
             'nonce'    => wp_create_nonce($this->ajax_nonce_action),
             'home_host' => strtolower((string) wp_parse_url(home_url('/'), PHP_URL_HOST)),
-            'languages' => $languages,
+            'languages' => Page::get_active_languages(),
             'current_lang' => $this->get_current_admin_lang(),
             'strings'  => [
                 'translations'         => __('Translations', 'flux360-precision-delete'),
@@ -88,6 +66,33 @@ class Assets {
                 'delete_perm'          => __('Force Delete', 'flux360-precision-delete'),
                 'confirm_trash'        => __('Move selected items to trash?', 'flux360-precision-delete'),
                 'confirm_force'        => __('Are you sure you want to PERMANENTLY delete these items? They cannot be restored.', 'flux360-precision-delete'),
+                /* translators: 1: number of main items selected, 2: number of additional translations selected. */
+                'confirm_selection_counts' => __('Selected items (%1$d), additional translations (%2$d).', 'flux360-precision-delete'),
+                /* translators: 1: number of selected items, 2: number of selected translations. */
+                'wizard_selection_counts' => __('Items (%1$d) · Translations (%2$d)', 'flux360-precision-delete'),
+                /* translators: 1: number of selected items, 2: number of selected translations. */
+                'wizard_trash'         => __('Move to Trash · Items (%1$d) · Translations (%2$d)', 'flux360-precision-delete'),
+                /* translators: 1: number of selected items, 2: number of selected translations. */
+                'wizard_delete'        => __('Permanently delete · Items (%1$d) · Translations (%2$d)', 'flux360-precision-delete'),
+                /* translators: 1: number of search terms, 2: number of unique matching items. */
+                'search_term_summary'  => __('Search terms (%1$d) · Candidates (%2$d)', 'flux360-precision-delete'),
+                /* translators: %d: number of search terms without a match. */
+                'unmatched_inputs'     => __('Search terms without a match (%d)', 'flux360-precision-delete'),
+                /* translators: %d: number of candidates matching a search term. */
+                'candidate_count'      => __('Candidates (%d)', 'flux360-precision-delete'),
+                'duplicate_title'      => __('Same title as another result', 'flux360-precision-delete'),
+                'view_item'            => __('Open page', 'flux360-precision-delete'),
+                'translation_missing'  => __('No translation', 'flux360-precision-delete'),
+                'translation_draft'    => __('Translation in draft', 'flux360-precision-delete'),
+                'translation_trash'    => __('Translation in Trash', 'flux360-precision-delete'),
+                'same_language_error'  => __('Choose a target language different from the source language.', 'flux360-precision-delete'),
+                'add_redirect'         => __('Create 301 redirect', 'flux360-precision-delete'),
+                'review_target_error'  => __('Enter a valid 301 target or turn off the redirect for this item.', 'flux360-precision-delete'),
+                'remove_from_selection' => __('Remove', 'flux360-precision-delete'),
+                'suggestion_loading'   => __('Checking for published copies with the same title…', 'flux360-precision-delete'),
+                'suggestion_failed'    => __('Could not check for published copies. Review the current targets before continuing.', 'flux360-precision-delete'),
+                /* translators: %s: ID of the published product suggested as the redirect target. */
+                'suggested_copy'       => __('Published copy #%s', 'flux360-precision-delete'),
                 'confirm_force_single' => __('Permanently delete this item? This cannot be undone.', 'flux360-precision-delete'),
                 'confirm_force_bulk'   => __('Permanently delete all selected items? This cannot be undone.', 'flux360-precision-delete'),
                 'min_length'           => __('Please enter at least 3 characters per line, or leave empty to search using filters.', 'flux360-precision-delete'),
@@ -109,7 +114,7 @@ class Assets {
                 'page'                 => __('Page', 'flux360-precision-delete'),
                 'prev'                 => __('Previous', 'flux360-precision-delete'),
                 'next'                 => __('Next', 'flux360-precision-delete'),
-                'preview_cap_notice'   => __('Preview is limited to the first %d matching items. Narrow your Status, Stock Status, Date Range, or Language filters — or process items below and re-run search for remaining results.', 'flux360-precision-delete'),
+                'preview_cap_notice'   => __('The search reached its preview or scan limit. Narrow the filters or use more specific search terms to find additional results.', 'flux360-precision-delete'),
                 'redirect_saved'       => __('301 Redirect saved.', 'flux360-precision-delete'),
                 'confirm_del_redirect' => __('Delete selected 301 redirect(s)?', 'flux360-precision-delete'),
                 'enter_urls'           => __('Please enter both Source URL and Target URL.', 'flux360-precision-delete'),

@@ -51,6 +51,7 @@ class Plugin {
         add_action('wp_ajax_fsdm_restore_item', [$plugin_ajax, 'restore_item']);
         add_action('wp_ajax_fsdm_force_delete_item', [$plugin_ajax, 'force_delete_item']);
         add_action('wp_ajax_fsdm_get_items_by_id', [$plugin_ajax, 'get_items_by_id']);
+        add_action('wp_ajax_fsdm_get_redirect_suggestions', [$plugin_ajax, 'get_redirect_suggestions']);
         add_action('wp_ajax_fsdm_save_redirect', [$plugin_ajax, 'save_redirect']);
         add_action('wp_ajax_fsdm_delete_redirects', [$plugin_ajax, 'delete_redirects']);
         add_action('wp_ajax_fsdm_parse_search_csv', [$plugin_ajax, 'parse_search_csv']);

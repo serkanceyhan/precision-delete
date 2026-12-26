@@ -14,7 +14,7 @@ class Page {
         }
 
         // Logic to get active languages and public post types for the view
-        $fsdm_languages      = $this->get_active_languages();
+        $fsdm_languages      = self::get_active_languages();
         $fsdm_post_types     = $this->get_available_post_types();
         $fsdm_stock_statuses = array_key_exists('product', $fsdm_post_types) ? \SmartDeleteManager\Database\Query::get_stock_status_options() : [];
 
@@ -36,36 +36,24 @@ class Page {
         return $types;
     }
 
-    private function get_active_languages() {
+    public static function get_active_languages() {
         $languages = [];
         if (defined('ICL_SITEPRESS_VERSION')) {
-            $raw = apply_filters('wpml_active_languages', NULL, 'orderby=id&order=desc'); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
-            if (is_array($raw)) {
-                foreach ($raw as $lang) {
-                    if (isset($lang['language_code']) && isset($lang['translated_name'])) {
-                        $languages[$lang['language_code']] = $lang['translated_name'];
-                    }
+            global $sitepress;
+
+            // The frontend language switcher filter requires the main query.
+            $raw = is_callable([$sitepress, 'get_active_languages']) ? $sitepress->get_active_languages() : [];
+            foreach ((array) $raw as $key => $lang) {
+                $code = $lang['language_code'] ?? $lang['code'] ?? $key;
+                if (is_string($code) && '' !== $code) {
+                    $languages[$code] = $lang['translated_name'] ?? $lang['display_name'] ?? $lang['native_name'] ?? $code;
                 }
             }
         } elseif (function_exists('pll_languages_list')) {
-            $raw = pll_languages_list(['fields' => []]);
-            if (is_array($raw)) {
-                foreach ($raw as $lang) {
-                    if (is_object($lang) && isset($lang->slug, $lang->name)) {
-                        $languages[$lang->slug] = $lang->name;
-                    } elseif (is_array($lang) && isset($lang['slug'], $lang['name'])) {
-                        $languages[$lang['slug']] = $lang['name'];
-                    }
-                }
-            }
-        } elseif (function_exists('pll_the_languages')) {
-            $raw = pll_the_languages(['raw' => 1]);
-            if (is_array($raw)) {
-                foreach ($raw as $lang) {
-                    if (isset($lang['slug']) && isset($lang['name'])) {
-                        $languages[$lang['slug']] = $lang['name'];
-                    }
-                }
+            $codes = pll_languages_list(['fields' => 'slug']);
+            $names = pll_languages_list(['fields' => 'name']);
+            foreach ($codes as $index => $code) {
+                $languages[$code] = $names[$index] ?? $code;
             }
         }
         return $languages;

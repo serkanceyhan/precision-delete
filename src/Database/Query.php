@@ -319,9 +319,10 @@ class Query {
      * @param array $post_types List of post types.
      * @param array $filters Optional filters: ['status', 'date_from', 'date_to', 'stock_status'].
      * @param int   $limit Max candidate IDs to return (capped safely).
+     * @param int   $before_id Only return posts with an ID below this cursor, when provided.
      * @return array List of matched Post IDs ordered newest first.
      */
-    public function search_by_filters($post_types, $filters = [], $limit = 501) {
+    public function search_by_filters($post_types, $filters = [], $limit = 501, $before_id = 0) {
         global $wpdb;
 
         $post_types = array_values(array_filter(array_map('sanitize_key', (array) $post_types)));
@@ -334,7 +335,7 @@ class Query {
 
         $cache_salt = self::get_cache_salt();
         $cache_key = 'fsdm_filter_search_' . md5(
-            $cache_salt . '|' . wp_json_encode($post_types) . '|' . $limit . '|' .
+            $cache_salt . '|' . wp_json_encode($post_types) . '|' . $limit . '|' . $before_id . '|' .
             $normalized['status'] . '|' . $normalized['date_from'] . '|' .
             $normalized['date_to'] . '|' . $normalized['stock_status']
         );
@@ -346,6 +347,10 @@ class Query {
         }
 
         $clauses = $this->build_filter_clauses($post_types, $normalized);
+        if ($before_id > 0) {
+            $clauses['where_sql'] .= ' AND p.ID < %d';
+            $clauses['args'][] = $before_id;
+        }
         $args = array_merge($clauses['args'], [$limit]);
 
         // phpcs:disable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
@@ -362,6 +367,30 @@ class Query {
         wp_cache_set($cache_key, $final_ids, $cache_group, 300);
 
         return $final_ids;
+    }
+
+    /**
+     * Find published products matching the given titles, independent of the admin's language.
+     *
+     * @param string[] $titles Product titles.
+     * @return int[]
+     */
+    public function find_published_products_by_title($titles) {
+        global $wpdb;
+
+        if (!$titles) {
+            return [];
+        }
+
+        $placeholders = implode(',', array_fill(0, count($titles), '%s'));
+        // phpcs:disable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
+        $sql = "SELECT ID FROM {$wpdb->posts}
+                WHERE post_type = 'product' AND post_status = 'publish'
+                  AND post_password = '' AND post_title IN ($placeholders)";
+        $ids = $wpdb->get_col($wpdb->prepare($sql, $titles));
+        // phpcs:enable
+
+        return array_map('intval', $ids);
     }
 
     /**

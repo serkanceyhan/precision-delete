@@ -1,5 +1,6 @@
 jQuery(document).ready(function ($) {
     const CHUNK_SIZE = 20;
+    const SUGGESTION_BATCH_SIZE = 50;
 
     const escapeHtml = (value) => {
         if (value === null || value === undefined) {
@@ -22,10 +23,6 @@ jQuery(document).ready(function ($) {
         }
     };
 
-    const setActionButtonsDisabled = (disabled) => {
-        $('#btn-match, #btn-trash-bulk, #btn-del-bulk, .sdm-action-btn').prop('disabled', disabled);
-    };
-
     const updateProgress = (wrapSelector, fillSelector, textSelector, current, total, label) => {
         const wrap = $(wrapSelector);
         if (!wrap.length) return;
@@ -35,7 +32,54 @@ jQuery(document).ready(function ($) {
         $(textSelector).text(`${label} (${current}/${total})`);
     };
 
+    const strings = fsdm_vars.strings;
+    const wizardSelection = new Map();
     let activeSearchParams = null;
+    let searchPending = false;
+    let deletionPending = false;
+    let reviewRequest = 0;
+    let reviewPending = false;
+    let suggestionsFailed = false;
+    let suggestions = {};
+
+    const wizardStep = (step) => {
+        $('#fsdm-search-step').prop('hidden', step !== 'search');
+        $('#res-wrap').prop('hidden', step !== 'select');
+        $('#fsdm-review-step').prop('hidden', step !== 'review');
+        $('[data-fsdm-step]').removeAttr('aria-current')
+            .filter(`[data-fsdm-step="${step}"]`).attr('aria-current', 'step');
+        $(`#fsdm-${step}-heading`).trigger('focus');
+    };
+
+    const formatCounts = (template, first, second) => template
+        .replace('%1$d', first).replace('%2$d', second);
+
+    const selectionCounts = (items) => {
+        const translations = items.filter(item => item.isTranslation).length;
+        return [items.length - translations, translations];
+    };
+
+    const selectionBoxes = '#match-results .fsdm-main-check, #match-results .fsdm-tr-check';
+
+    const syncSelection = () => {
+        $(selectionBoxes).each(function () {
+            this.checked = wizardSelection.has(Number(this.dataset.id));
+        });
+        const boxes = $('#match-results .fsdm-main-check');
+        const checkedCount = boxes.filter(':checked').length;
+        $('#check-all')
+            .prop('checked', boxes.length > 0 && checkedCount === boxes.length)
+            .prop('indeterminate', checkedCount > 0 && checkedCount < boxes.length)
+            .prop('disabled', !boxes.length);
+
+        const counts = selectionCounts(Array.from(wizardSelection.values()));
+        const label = formatCounts(strings.wizard_selection_counts, ...counts);
+        $('#fsdm-selection-count, #fsdm-review-count').text(label);
+        $('#fsdm-open-review').prop('disabled', searchPending || !wizardSelection.size);
+        $('#btn-trash-bulk').text(formatCounts(strings.wizard_trash, ...counts));
+        $('#btn-del-bulk').text(formatCounts(strings.wizard_delete, ...counts));
+        $('#btn-trash-bulk, #btn-del-bulk').prop('disabled', deletionPending || reviewPending || !wizardSelection.size);
+    };
 
     const toggleStockFilterVisibility = () => {
         const stockSection = $('#fsdm-stock-section');
@@ -47,13 +91,15 @@ jQuery(document).ready(function ($) {
     toggleStockFilterVisibility();
     $(document).on('change', '.fsdm-post-type', toggleStockFilterVisibility);
 
-    const buildBadgeHtml = (item) => {
-        const badges = [];
-        if (item.input) {
-            badges.push(`<span class="input-badge">${escapeHtml(item.input)}</span>`);
+    const renderItemIdentity = (item) => {
+        const badges = [`<span class="type-badge">#${escapeHtml(item.id)}</span>`];
+        if (item.type_label) {
+            badges.push(`<span class="type-badge">${escapeHtml(item.type_label)}</span>`);
         }
-        badges.push(`<span class="type-badge">${escapeHtml(item.type)}</span>`);
-        if (item.status && item.status !== 'publish') {
+        if (item.lang) {
+            badges.push(`<span class="input-badge is-lang">${escapeHtml(item.lang)}</span>`);
+        }
+        if (item.status) {
             badges.push(`<span class="status-badge">${escapeHtml(item.status_label || item.status)}</span>`);
         }
         if (item.stock_status) {
@@ -63,9 +109,22 @@ jQuery(document).ready(function ($) {
             badges.push(`<span class="stock-badge ${stockClass}">${escapeHtml(item.stock_label || item.stock_status)}</span>`);
         }
         if (item.sku && item.sku !== '-') {
-            badges.push(`<span class="sku-badge">SKU: ${escapeHtml(item.sku)}</span>`);
+            badges.push(`<span class="sku-badge">SKU ${escapeHtml(item.sku)}</span>`);
         }
-        return badges.join(' ');
+        if (item.duplicate_title) {
+            badges.push(`<span class="fsdm-match-warning">${escapeHtml(strings.duplicate_title)}</span>`);
+        }
+        if (item.translation_status) {
+            const status = strings[`translation_${item.translation_status}`];
+            badges.push(`<span class="fsdm-match-warning">${escapeHtml(item.translation_lang)} · ${escapeHtml(status)}</span>`);
+        }
+        const url = item.view_url || item.permalink;
+        const link = url ? `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer"
+            aria-label="${escapeHtml(`${strings.view_item} · ${item.title} #${item.id}`)}">${escapeHtml(strings.view_item)}</a>` : '';
+        return `<div class="fsdm-identity">
+            <strong>${escapeHtml(item.title)}</strong>
+            <div class="fsdm-item-meta">${badges.join(' ')} ${link}</div>
+        </div>`;
     };
 
     const renderSearchPagination = (meta) => {
@@ -87,116 +146,76 @@ jQuery(document).ready(function ($) {
         wrap.html(`
             <span class="fsdm-pagination-info">${pageLabel} ${meta.page} ${ofLabel} ${meta.total_pages}</span>
             <div class="fsdm-pagination-buttons">
-                <button type="button" class="button fsdm-page-btn" data-page="${meta.page - 1}" ${prevDisabled}>&laquo; ${prevLabel}</button>
-                <button type="button" class="button fsdm-page-btn" data-page="${meta.page + 1}" ${nextDisabled}>${nextLabel} &raquo;</button>
+                <button type="button" class="button fsdm-page-btn" data-page="${meta.page - 1}" data-last-page="${meta.total_pages}" ${prevDisabled}>&laquo; ${prevLabel}</button>
+                <button type="button" class="button fsdm-page-btn" data-page="${meta.page + 1}" data-last-page="${meta.total_pages}" ${nextDisabled}>${nextLabel} &raquo;</button>
             </div>
         `).show();
     };
 
-    const renderSearchResults = (data) => {
-        const payload = Array.isArray(data)
-            ? { mode: 'term', items: data, total: data.length, page: 1, per_page: Math.max(1, data.length), total_pages: 1, truncated: false, cap: 500 }
-            : (data || { mode: 'term', items: [], total: 0, page: 1, per_page: 50, total_pages: 1, truncated: false, cap: 500 });
+    const renderSearchResults = (payload) => {
+        const rows = payload.items;
+        const total = payload.total;
+        const start = (payload.page - 1) * payload.per_page + 1;
+        const range = total
+            ? `${strings.showing_range} ${start}–${start + rows.length - 1} ${strings.of} ${total}`
+            : `0 ${strings.found_items}`;
+        const summary = payload.mode === 'term'
+            ? formatCounts(strings.search_term_summary, payload.input_count, payload.unique_total)
+            : range;
+        $('#fsdm-result-summary').text(payload.mode === 'term' && payload.total_pages > 1 ? `${summary} · ${range}` : summary);
+        $('#fsdm-preview-notice').text(payload.truncated ? strings.preview_cap_notice : '').prop('hidden', !payload.truncated);
 
-        const rows = Array.isArray(payload.items) ? payload.items : [];
-        const total = Number(payload.total) || rows.length;
-        const page = Number(payload.page) || 1;
-        const perPage = Number(payload.per_page) || 50;
-        const totalPages = Number(payload.total_pages) || 1;
+        const unmatched = payload.unmatched_inputs || [];
+        $('#fsdm-unmatched').prop('hidden', !unmatched.length).prop('open', false);
+        $('#fsdm-unmatched-summary').text(strings.unmatched_inputs.replace('%d', unmatched.length));
+        $('#fsdm-unmatched-inputs').empty().append(unmatched.map(input => $('<li>').text(input)));
 
-        $('#res-wrap').show();
-        $('#match-results').empty();
-
-        const previewNotice = $('#fsdm-preview-notice');
-        if (previewNotice.length) {
-            if (payload.truncated) {
-                const tpl = fsdm_vars.strings.preview_cap_notice || 'Preview is limited to the first %d matching items.';
-                previewNotice.text(tpl.replace('%d', String(payload.cap || 500))).show();
-            } else {
-                previewNotice.hide().empty();
-            }
-        }
-
-        if (payload.mode === 'filter' && rows.length > 0) {
-            const start = ((page - 1) * perPage) + 1;
-            const end = start + rows.length - 1;
-            const totalSuffix = payload.truncated ? '+' : '';
-            const showingStr = fsdm_vars.strings.showing_range || 'Showing';
-            const ofStr = fsdm_vars.strings.of || 'of';
-            const foundStr = fsdm_vars.strings.found_items || 'item(s) matched.';
-            $('#fsdm-result-summary').text(`${showingStr} ${start}–${end} ${ofStr} ${total}${totalSuffix} (${foundStr})`);
-        } else {
-            $('#fsdm-result-summary').text(`${rows.length} ${fsdm_vars.strings.found_items || 'item(s) matched.'}`);
-        }
-
-        if (rows.length === 0) {
-            $('#check-all').prop('checked', false);
-            $('#match-results').append(`<tr><td colspan="5">${escapeHtml(fsdm_vars.strings.no_results || 'No results found.')}</td></tr>`);
-            renderSearchPagination(null);
-            return;
-        }
-
-        $('#check-all').prop('checked', true);
-
+        const table = $('#match-results').empty();
+        let lastInput = '';
         rows.forEach(item => {
-            let trHtml = '';
-            if (Array.isArray(item.translations) && item.translations.length > 0) {
-                trHtml = `<div class="tr-box"><strong>${escapeHtml(fsdm_vars.strings.translations || 'Translations')}:</strong>`;
-                item.translations.forEach(tr => {
-                    const safeTrId = escapeHtml(tr.id);
-                    const safeTrTitle = escapeHtml(tr.title);
-                    const safeTrLang = escapeHtml(tr.lang);
-                    const safeTrUrl = escapeHtml(tr.target_url);
-                    const trEditInput = `<input type="url" class="fsdm-tr-url" data-id="${safeTrId}" value="${safeTrUrl}" placeholder="https://...">`;
-                    trHtml += `<div class="fsdm-tr-item">
-                        <label><input type="checkbox" class="fsdm-tr-check" data-id="${safeTrId}" data-title="${safeTrTitle}" checked> <span class="input-badge is-lang">${safeTrLang}</span> ${safeTrTitle}</label>
-                        ${trEditInput}
-                    </div>`;
-                });
-                trHtml += `</div>`;
+            if (item.input && item.input !== lastInput) {
+                table.append(`<tr class="fsdm-match-group"><th colspan="2">
+                    <strong>${escapeHtml(item.input)}</strong>
+                    <span>${escapeHtml(strings.candidate_count.replace('%d', item.input_count))}</span>
+                </th></tr>`);
+                lastInput = item.input;
             }
 
-            const safeId = escapeHtml(item.id);
-            const safeTitle = escapeHtml(item.title);
-            const safeThumb = escapeHtml(item.thumb);
-            const safePermalink = escapeHtml(item.permalink);
-            const safeTargetUrl = escapeHtml(item.target_url);
-            const safeTargetName = escapeHtml(item.target_name);
+            const id = escapeHtml(item.id);
+            const title = escapeHtml(`${item.title} #${item.id}`);
+            const thumb = item.thumb
+                ? `<img src="${escapeHtml(item.thumb)}" alt="" class="fsdm-row-thumb" />`
+                : '<span class="fsdm-row-thumb fsdm-row-thumb-empty dashicons dashicons-admin-page" aria-hidden="true"></span>';
+            const row = $(`<tr class="fsdm-item-row">
+                <td><input type="checkbox" class="fsdm-main-check" data-id="${id}" aria-label="${title}"></td>
+                <td><div class="fsdm-item-cell">${thumb}${renderItemIdentity(item)}</div></td>
+            </tr>`);
+            row.find('.fsdm-main-check').data('entry', item);
 
-            const thumbHtml = item.thumb
-                ? `<img src="${safeThumb}" alt="" class="fsdm-row-thumb" />`
-                : `<span class="fsdm-row-thumb fsdm-row-thumb-empty dashicons dashicons-admin-page" aria-hidden="true"></span>`;
-
-            $('#match-results').append(`
-                <tr data-id="${safeId}" data-title="${safeTitle}" class="fsdm-item-row">
-                    <td><input type="checkbox" class="fsdm-main-check" checked data-id="${safeId}" data-title="${safeTitle}"></td>
-                    <td>
-                        <div class="fsdm-item-cell">
-                            ${thumbHtml}
-                            <div>
-                                <div class="fsdm-item-meta">
-                                    ${buildBadgeHtml(item)}
-                                    <a href="${safePermalink}" target="_blank" rel="noopener noreferrer"><strong>${safeTitle}</strong></a>
-                                </div>
-                                ${trHtml}
-                            </div>
-                        </div>
-                    </td>
-                    <td>
-                        <input type="url" class="fsdm-main-url fsdm-url-input" value="${safeTargetUrl}" placeholder="https://..." />
-                        <div class="fsdm-target-hint">${escapeHtml(fsdm_vars.strings.currently || 'Currently:')} <a href="${safeTargetUrl}" target="_blank" rel="noopener noreferrer">${safeTargetName}</a></div>
-                    </td>
-                    <td><input type="checkbox" class="fsdm-redir-check" checked title="${escapeHtml(fsdm_vars.strings.apply_redirect || 'Apply Redirect?')}"></td>
-                    <td>
-                        <div class="fsdm-row-actions">
-                            <button type="button" class="button sdm-action-btn" data-action="trash">${escapeHtml(fsdm_vars.strings.trash || 'Trash')}</button>
-                            <button type="button" class="button sdm-action-btn fsdm-btn-danger-outline" data-action="delete">${escapeHtml(fsdm_vars.strings.delete_perm || 'Force Delete')}</button>
-                        </div>
-                    </td>
-                </tr>`);
+            if (item.translations.length) {
+                const translations = $(`<div class="tr-box"><strong>${escapeHtml(strings.translations)}</strong></div>`);
+                item.translations.forEach(translation => {
+                    const trId = escapeHtml(translation.id);
+                    const trTitle = escapeHtml(`${translation.title} #${translation.id} (${translation.lang})`);
+                    const tr = $(`<div class="fsdm-tr-item">
+                        <input type="checkbox" class="fsdm-tr-check" data-id="${trId}" aria-label="${trTitle}">
+                        ${renderItemIdentity(translation)}
+                    </div>`);
+                    tr.find('input').data('entry', translation);
+                    translations.append(tr);
+                });
+                row.children().last().append(translations);
+            }
+            table.append(row);
         });
 
-        renderSearchPagination({ page, total_pages: totalPages });
+        if (!rows.length) {
+            table.append(`<tr><td colspan="2">${escapeHtml(strings.no_results)}</td></tr>`);
+        }
+
+        renderSearchPagination(payload);
+        syncSelection();
+        wizardStep('select');
     };
 
     let csvRedirectOverrides = {};
@@ -246,85 +265,101 @@ jQuery(document).ready(function ($) {
         });
     };
 
-    const executeSearch = (params, page = 1) => {
-        if (!params) return;
-
-        $('#btn-match, .fsdm-page-btn').prop('disabled', true);
+    const executeSearch = (params, page, freshSearch = false) => {
+        if (!params || searchPending) return;
+        searchPending = true;
+        $('#btn-match, #fsdm-import-search-csv-btn, #fsdm-resume-selection, #fsdm-back-to-search, #fsdm-open-review, .fsdm-page-btn').prop('disabled', true);
         $('.fsdm-loader').addClass('is-active');
 
-        const overridesJson = (params.redirect_overrides && Object.keys(params.redirect_overrides).length > 0)
-            ? JSON.stringify(params.redirect_overrides)
-            : '';
+        const completed = () => {
+            searchPending = false;
+            $('.fsdm-loader').removeClass('is-active');
+            $('#btn-match, #fsdm-import-search-csv-btn, #fsdm-resume-selection, #fsdm-back-to-search').prop('disabled', false);
+            $('.fsdm-page-btn').each(function () {
+                const number = Number(this.dataset.page);
+                this.disabled = number < 1 || number > Number(this.dataset.lastPage);
+            });
+            syncSelection();
+        };
 
         $.post(fsdm_vars.ajaxurl, {
+            ...params,
+            redirect_overrides: JSON.stringify(params.redirect_overrides),
             action: 'fsdm_match_items',
-            list: params.list,
-            mode: params.mode,
-            match_type: params.match_type,
-            lang: params.lang,
-            post_types: params.post_types,
-            media: params.media,
-            status: params.status,
-            date_from: params.date_from,
-            date_to: params.date_to,
-            stock_status: params.stock_status,
-            redirect_overrides: overridesJson,
-            page: page,
-            per_page: params.per_page,
+            page,
             security: fsdm_vars.nonce
         }, function (res) {
-            $('.fsdm-loader').removeClass('is-active');
-            $('#btn-match').prop('disabled', false);
-
+            completed();
             if (res && res.success) {
+                if (freshSearch) {
+                    wizardSelection.clear();
+                    $('#fsdm-delete-attached-media').prop('checked', false);
+                    activeSearchParams = params;
+                    $('#fsdm-resume-selection').prop('hidden', false);
+                }
                 renderSearchResults(res.data);
             } else {
-                $('.fsdm-page-btn').prop('disabled', false);
-                const msg = (res && typeof res.data === 'string') ? res.data : (fsdm_vars.strings.action_failed || 'Action failed.');
+                const msg = (res && typeof res.data === 'string') ? res.data : strings.action_failed;
                 alert(msg);
             }
         }).fail(function () {
-            $('.fsdm-loader').removeClass('is-active');
-            $('#btn-match, .fsdm-page-btn').prop('disabled', false);
-            alert(fsdm_vars.strings.request_failed || 'Request failed. Please check your connection and try again.');
+            completed();
+            alert(strings.request_failed);
         });
     };
 
+    const updateTranslationFilter = () => {
+        $('#fsdm-translation-status').prop('disabled', !$('#fsdm-translation-lang').val());
+    };
+    $('#fsdm-translation-lang').on('change', updateTranslationFilter);
+    updateTranslationFilter();
+
     $('#btn-match').on('click', function () {
-        const inputVal = $('#fsdm-input').val().trim();
-        if (inputVal.length > 0 && inputVal.length < 3) {
-            alert(fsdm_vars.strings.min_length || 'Please enter at least 3 characters per line, or leave empty to search using filters.');
+        const list = $('#fsdm-input').val().trim();
+        const lines = list.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+        if (lines.some(line => Array.from(line).length < 3)) {
+            alert(strings.min_length);
             return;
         }
 
-        const selectedPostTypes = $('.fsdm-post-type:checked').map(function () {
+        const postTypes = $('.fsdm-post-type:checked').map(function () {
             return $(this).val();
         }).get();
-        const includeMedia = $('#fsdm-media').is(':checked');
+        const media = $('#fsdm-media').is(':checked');
 
-        if ($('.fsdm-post-type').length && selectedPostTypes.length === 0 && !includeMedia) {
-            alert(fsdm_vars.strings.select_post_type || 'Please select at least one content type.');
+        if ($('.fsdm-post-type').length && postTypes.length === 0 && !media) {
+            alert(strings.select_post_type);
             return;
         }
 
-        const hasProduct = selectedPostTypes.includes('product');
-        activeSearchParams = {
-            list: inputVal,
+        const sourceLanguage = $('#fsdm-lang').val() || '';
+        const targetLanguage = $('#fsdm-translation-lang').val() || '';
+        if (targetLanguage && targetLanguage === sourceLanguage) {
+            alert(strings.same_language_error);
+            $('#fsdm-translation-lang').trigger('focus');
+            return;
+        }
+
+        executeSearch({
+            list,
             mode: $('input[name="fsdm_mode"]:checked').val(),
             match_type: $('input[name="fsdm_match_type"]:checked').val(),
-            lang: $('#fsdm-lang').length ? $('#fsdm-lang').val() : '',
-            post_types: selectedPostTypes,
-            media: includeMedia,
-            status: $('#fsdm-status').length ? $('#fsdm-status').val() : 'any',
-            date_from: $('#fsdm-date-from').length ? $('#fsdm-date-from').val() : '',
-            date_to: $('#fsdm-date-to').length ? $('#fsdm-date-to').val() : '',
-            stock_status: (hasProduct && $('#fsdm-stock-status').length) ? ($('#fsdm-stock-status').val() || '') : '',
-            redirect_overrides: Object.assign({}, csvRedirectOverrides),
+            lang: sourceLanguage,
+            translation_lang: targetLanguage,
+            translation_status: targetLanguage ? $('#fsdm-translation-status').val() : '',
+            post_types: postTypes,
+            media,
+            status: $('#fsdm-status').val() || 'any',
+            date_from: $('#fsdm-date-from').val() || '',
+            date_to: $('#fsdm-date-to').val() || '',
+            stock_status: postTypes.includes('product') ? ($('#fsdm-stock-status').val() || '') : '',
+            redirect_overrides: { ...csvRedirectOverrides },
             per_page: 50
-        };
-
-        executeSearch(activeSearchParams, 1);
+        }, 1, true);
     });
+
+    $('#fsdm-back-to-search').on('click', () => wizardStep('search'));
+    $('#fsdm-resume-selection').on('click', () => wizardStep('select'));
 
     $('#fsdm-import-search-csv-btn').on('click', function () {
         const btn = $(this);
@@ -377,45 +412,140 @@ jQuery(document).ready(function ($) {
         executeSearch(activeSearchParams, targetPage);
     });
 
-    // Handle "Check All" toggle
-    $('#check-all').on('change', function () {
-        const isChecked = $(this).prop('checked');
-        $('.fsdm-main-check, .fsdm-tr-check').prop('checked', isChecked);
-    });
-
-    // Helper: Collect data from a single row
-    const collectRowData = (row) => {
-        const itemsToProcess = [];
-        const mainCheck = row.find('.fsdm-main-check');
-        const applyRedirect = row.find('.fsdm-redir-check').is(':checked');
-
-        if (mainCheck.is(':checked')) {
-            itemsToProcess.push({
-                id: mainCheck.data('id'),
-                title: mainCheck.data('title'),
-                redirect: applyRedirect.toString(),
-                target_url: row.find('.fsdm-main-url').val()
+    const setSelected = (box, checked) => {
+        const entry = $(box).data('entry');
+        const id = Number(entry.id);
+        if (!checked) {
+            wizardSelection.delete(id);
+        } else if (!wizardSelection.has(id)) {
+            wizardSelection.set(id, {
+                ...entry,
+                id,
+                isTranslation: box.classList.contains('fsdm-tr-check'),
+                redirectEnabled: true,
+                editedTarget: null
             });
         }
-
-        row.find('.fsdm-tr-check:checked').each(function () {
-            const trId = $(this).data('id');
-            const trTitle = $(this).data('title');
-            const trUrl = $(this).closest('div').find('.fsdm-tr-url').val();
-            itemsToProcess.push({
-                id: trId,
-                title: trTitle,
-                redirect: applyRedirect.toString(),
-                target_url: trUrl
-            });
-        });
-
-        return itemsToProcess;
     };
 
+    $('#check-all').on('change', function () {
+        const checked = this.checked;
+        $('#match-results .fsdm-main-check').each(function () {
+            setSelected(this, checked);
+        });
+        syncSelection();
+    });
+
+    $('#match-results').on('change', '.fsdm-main-check, .fsdm-tr-check', function () {
+        setSelected(this, this.checked);
+        syncSelection();
+    });
+
+    const currentTarget = (entry) => entry.editedTarget ?? suggestions[entry.id]?.url ?? entry.target_url ?? '';
+
+    const renderReview = () => {
+        const notice = reviewPending ? strings.suggestion_loading : (suggestionsFailed ? strings.suggestion_failed : '');
+        $('#fsdm-suggestion-notice').text(notice).prop('hidden', !notice);
+
+        const table = $('#fsdm-review-items').empty();
+        wizardSelection.forEach(entry => {
+            const id = escapeHtml(entry.id);
+            const target = currentTarget(entry);
+            const suggested = suggestions[entry.id];
+            const hint = suggested && entry.editedTarget === null
+                ? `<a href="${escapeHtml(suggested.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(strings.suggested_copy.replace('%s', suggested.id))}</a>`
+                : escapeHtml(entry.editedTarget === null ? entry.target_name : '');
+            const title = escapeHtml(`${entry.title} #${entry.id}`);
+            table.append(`<tr data-id="${id}">
+                <td>${renderItemIdentity(entry)}${entry.isTranslation ? `<span class="fsdm-muted">${escapeHtml(strings.translations)}</span>` : ''}</td>
+                <td>
+                    <label class="fsdm-review-redirect">
+                        <input type="checkbox" class="fsdm-review-enable" ${entry.redirectEnabled ? 'checked' : ''}>
+                        ${escapeHtml(strings.add_redirect)}
+                    </label>
+                    <input type="text" inputmode="url" class="fsdm-url-input fsdm-review-url" value="${escapeHtml(target)}"
+                        aria-label="${escapeHtml(strings.redirect_target)} ${title}" placeholder="https://..."
+                        ${!entry.redirectEnabled || reviewPending ? 'disabled' : ''}>
+                    <div class="fsdm-target-hint">${hint}</div>
+                </td>
+                <td><button type="button" class="button button-link fsdm-remove-selection" aria-label="${escapeHtml(strings.remove_from_selection)} ${title}">${escapeHtml(strings.remove_from_selection)}</button></td>
+            </tr>`);
+        });
+        syncSelection();
+    };
+
+    const refreshReview = async () => {
+        const request = ++reviewRequest;
+        const entries = Array.from(wizardSelection.values());
+        const ids = entries.filter(entry => entry.type === 'product' && !entry.custom_target && entry.editedTarget === null)
+            .map(entry => entry.id);
+        const excluded = entries.map(entry => entry.id).join(',');
+        suggestions = {};
+        suggestionsFailed = false;
+        reviewPending = ids.length > 0;
+        renderReview();
+
+        try {
+            for (let offset = 0; offset < ids.length; offset += SUGGESTION_BATCH_SIZE) {
+                const result = await $.post(fsdm_vars.ajaxurl, {
+                    action: 'fsdm_get_redirect_suggestions',
+                    ids: ids.slice(offset, offset + SUGGESTION_BATCH_SIZE).join(','),
+                    excluded,
+                    security: fsdm_vars.nonce
+                });
+                if (request !== reviewRequest) return;
+                if (!result?.success) {
+                    suggestionsFailed = true;
+                    break;
+                }
+                Object.assign(suggestions, result.data);
+            }
+        } catch (error) {
+            if (request !== reviewRequest) return;
+            suggestionsFailed = true;
+        } finally {
+            if (request === reviewRequest) {
+                reviewPending = false;
+                renderReview();
+            }
+        }
+    };
+
+    $('#fsdm-open-review').on('click', function () {
+        if (!wizardSelection.size || searchPending) return;
+        wizardStep('review');
+        refreshReview();
+    });
+
+    $('#fsdm-back-to-selection').on('click', function () {
+        reviewRequest++;
+        reviewPending = false;
+        wizardStep('select');
+    });
+
+    const reviewEntry = (input) => wizardSelection.get(Number($(input).closest('tr').data('id')));
+
+    $('#fsdm-review-items').on('input', '.fsdm-review-url', function () {
+        reviewEntry(this).editedTarget = this.value;
+        $(this).next('.fsdm-target-hint').empty();
+    }).on('change', '.fsdm-review-enable', function () {
+        reviewEntry(this).redirectEnabled = this.checked;
+        $(this).closest('td').find('.fsdm-review-url').prop('disabled', !this.checked || reviewPending);
+    }).on('click', '.fsdm-remove-selection', function () {
+        wizardSelection.delete(reviewEntry(this).id);
+        if (!wizardSelection.size) {
+            $('#fsdm-back-to-selection').trigger('click');
+            syncSelection();
+        } else {
+            refreshReview();
+            $('#fsdm-review-heading').trigger('focus');
+        }
+    });
+
     // Execute AJAX Delete Request in sequential batches (prevents max_input_vars & timeouts)
-    const executeAction = (items, forceDelete, callback) => {
-        if (!items.length) {
+    const executeAction = (selection, forceDelete, callback, onBatch) => {
+        if (deletionPending) return;
+        if (!selection.length) {
             alert(fsdm_vars.strings.no_items_selected || 'No items selected.');
             return;
         }
@@ -424,7 +554,17 @@ jQuery(document).ready(function ($) {
             (fsdm_vars.strings.confirm_force || 'Are you sure you want to PERMANENTLY delete these items? They cannot be restored.') :
             (fsdm_vars.strings.confirm_trash || 'Move selected items to trash?');
 
-        if (!confirm(confirmMsg)) return;
+        const uniqueItems = new Map();
+        selection.forEach(item => {
+            if (!uniqueItems.has(item.id) || !item.isTranslation) {
+                uniqueItems.set(item.id, item);
+            }
+        });
+        const selectedItems = Array.from(uniqueItems.values());
+        const items = selectedItems.map(({ isTranslation, ...item }) => item);
+        const selectionSummary = formatCounts(strings.confirm_selection_counts, ...selectionCounts(selectedItems));
+
+        if (!confirm(`${confirmMsg}\n\n${selectionSummary}`)) return;
 
         const total = items.length;
         let processedTotal = 0;
@@ -436,14 +576,21 @@ jQuery(document).ready(function ($) {
             chunks.push(items.slice(i, i + CHUNK_SIZE));
         }
 
-        setActionButtonsDisabled(true);
+        const setDeletionPending = (pending) => {
+            deletionPending = pending;
+            $('#fsdm-back-to-selection, #fsdm-review-items :input, #fsdm-delete-attached-media, #fsdm-cart-trash, #fsdm-cart-force').prop('disabled', pending);
+            if (onBatch && !pending) renderReview();
+            else syncSelection();
+        };
+
+        setDeletionPending(true);
         $('.fsdm-loader').addClass('is-active');
         updateProgress('#fsdm-progress-wrap', '#fsdm-progress-fill', '#fsdm-progress-text', 0, total, fsdm_vars.strings.processing_batch || 'Processing batch');
 
         const runChunk = (index) => {
             if (index >= chunks.length) {
                 $('.fsdm-loader').removeClass('is-active');
-                setActionButtonsDisabled(false);
+                setDeletionPending(false);
                 updateProgress('#fsdm-progress-wrap', '#fsdm-progress-fill', '#fsdm-progress-text', total, total, fsdm_vars.strings.completed || 'Completed.');
 
                 if (allErrors.length > 0) {
@@ -466,6 +613,9 @@ jQuery(document).ready(function ($) {
             }, function (res) {
                 if (res && res.success) {
                     processedTotal += chunk.length;
+                    if (onBatch && Array.isArray(res.data?.processed_ids)) {
+                        onBatch(res.data.processed_ids);
+                    }
                     if (res.data && res.data.redirect_to && !lastRedirectTo) {
                         lastRedirectTo = res.data.redirect_to;
                     }
@@ -476,13 +626,13 @@ jQuery(document).ready(function ($) {
                     runChunk(index + 1);
                 } else {
                     $('.fsdm-loader').removeClass('is-active');
-                    setActionButtonsDisabled(false);
+                    setDeletionPending(false);
                     const msg = (res && typeof res.data === 'string') ? res.data : (fsdm_vars.strings.action_failed || 'Action failed.');
                     alert(msg);
                 }
             }).fail(function () {
                 $('.fsdm-loader').removeClass('is-active');
-                setActionButtonsDisabled(false);
+                setDeletionPending(false);
                 alert(fsdm_vars.strings.request_failed || 'Request failed. Please check your connection and try again.');
             });
         };
@@ -490,34 +640,34 @@ jQuery(document).ready(function ($) {
         runChunk(0);
     };
 
-    // Single Row Actions
-    $(document).on('click', '.sdm-action-btn', function (e) {
-        e.preventDefault();
-        const btn = $(this);
-        const row = btn.closest('tr');
-        const isForce = btn.data('action') === 'delete';
+    const validReviewTarget = (target) => {
+        if (!/^(https?:\/\/|\/(?![\/\\]))/i.test(target)) return false;
+        try {
+            const url = new URL(target, location.origin);
+            return url.protocol === 'https:' || url.protocol === 'http:';
+        } catch (error) {
+            return false;
+        }
+    };
 
-        const items = collectRowData(row);
-        executeAction(items, isForce, function () {
-            row.css('opacity', '0.5');
-            row.find('button').prop('disabled', true);
-            row.find('.fsdm-main-check, .fsdm-tr-check').prop('checked', false);
-            location.reload();
-        });
-    });
+    $('#btn-trash-bulk, #btn-del-bulk').on('click', function () {
+        if (reviewPending || deletionPending) return;
+        const items = Array.from(wizardSelection.values(), entry => ({
+            id: entry.id,
+            title: entry.title,
+            redirect: entry.redirectEnabled.toString(),
+            target_url: currentTarget(entry).trim(),
+            isTranslation: entry.isTranslation
+        }));
+        const invalid = items.find(item => item.redirect === 'true' && !validReviewTarget(item.target_url));
+        if (invalid) {
+            alert(strings.review_target_error);
+            $(`#fsdm-review-items tr[data-id="${invalid.id}"] .fsdm-review-url`).trigger('focus');
+            return;
+        }
 
-    // Bulk Actions
-    $('#btn-trash-bulk, #btn-del-bulk').on('click', function (e) {
-        e.preventDefault();
-        const isForce = $(this).attr('id') === 'btn-del-bulk';
-        let allItems = [];
-
-        $('.fsdm-item-row').each(function () {
-            allItems = allItems.concat(collectRowData($(this)));
-        });
-
-        executeAction(allItems, isForce, function () {
-            location.reload();
+        executeAction(items, this.id === 'btn-del-bulk', () => location.reload(), (deletedIds) => {
+            deletedIds.forEach(id => wizardSelection.delete(Number(id)));
         });
     });
 
@@ -697,7 +847,7 @@ jQuery(document).ready(function ($) {
                                 const safeTrUrl = escapeHtml(tr.target_url);
                                 trInfoHtml += `
                                     <label style="display:block; margin-bottom:3px; color:#50575e;">
-                                        <input type="checkbox" class="fsdm-cart-tr-check" data-id="${safeTrId}" data-title="${safeTrTitle}" data-url="${safeTrUrl}" checked />
+                                        <input type="checkbox" class="fsdm-cart-tr-check" data-id="${safeTrId}" data-title="${safeTrTitle}" data-url="${safeTrUrl}" />
                                         <span style="background:#2271b1;color:#fff;padding:1px 4px;border-radius:2px;font-size:10px;">${safeTrLang}</span>
                                         ${safeTrTitle}
                                     </label>`;
@@ -792,7 +942,8 @@ jQuery(document).ready(function ($) {
                         id: $(this).data('id'),
                         title: $(this).data('title'),
                         redirect: 'true',
-                        target_url: $(this).data('url')
+                        target_url: $(this).data('url'),
+                        isTranslation: true
                     });
                 });
             });

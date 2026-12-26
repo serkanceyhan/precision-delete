@@ -16,7 +16,7 @@ class Redirects {
     const OPTION_TRACK_HITS = 'fsdm_track_redirect_hits';
 
     public function init() {
-        add_action('template_redirect', [$this, 'process_redirects']);
+        add_action('template_redirect', [$this, 'process_redirects'], 0);
     }
 
     /**
@@ -302,7 +302,7 @@ class Redirects {
             if ($conflict) {
                 $warnings[] = sprintf(
                     /* translators: 1: published post title, 2: post ID */
-                    __('Active URL conflict: Source URL currently matches the published item "%1$s" (ID #%2$d). Because built-in 301 redirects only run on 404 pages, this rule will not trigger until that item is deleted or its URL changes.', 'flux360-precision-delete'),
+                    __('Active URL conflict: Source URL currently matches the published item "%1$s" (ID #%2$d). The built-in 301 handler leaves published content available at its current URL.', 'flux360-precision-delete'),
                     $conflict['title'],
                     $conflict['post_id']
                 );
@@ -360,8 +360,8 @@ class Redirects {
     }
 
     public function process_redirects() {
-        // Only run on 404 pages natively to avoid checking options on valid requests.
-        if (!is_404()) {
+        // Run after the main query, before WordPress redirects attachment URLs or guesses a canonical URL.
+        if (!is_404() && !is_attachment()) {
             return;
         }
 
@@ -371,23 +371,30 @@ class Redirects {
             return;
         }
 
-        $request_path = isset($GLOBALS['wp']->request) ? (string) $GLOBALS['wp']->request : '';
-        if ('' === $request_path && isset($_SERVER['REQUEST_URI'])) {
-            $parsed_uri_path = wp_parse_url(sanitize_text_field(wp_unslash($_SERVER['REQUEST_URI'])), PHP_URL_PATH);
-            $request_path = is_string($parsed_uri_path) ? $parsed_uri_path : '';
+        // The rewrite path can omit the language prefix or the site's subdirectory.
+        $request_path = isset($_SERVER['REQUEST_URI'])
+            ? wp_parse_url(wp_unslash($_SERVER['REQUEST_URI']), PHP_URL_PATH) // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Used only for an exact lookup of configured rule keys.
+            : null;
+        if (is_string($request_path) && '' !== $request_path) {
+            $request_path = '/' . ltrim($request_path, '/');
+            $current_url = \WP_Http::make_absolute_url($request_path, home_url('/'));
+        } else {
+            $rewrite_path = isset($GLOBALS['wp']->request) ? (string) $GLOBALS['wp']->request : '';
+            $current_url = home_url('/' . ltrim($rewrite_path, '/'));
+            $request_path = (string) wp_parse_url($current_url, PHP_URL_PATH);
         }
 
-        $request_path = ltrim($request_path, '/');
-        $current_url = home_url('/' . $request_path);
-
         // Build candidate lookup keys (with/without trailing slash, decoded/raw, and path-only)
+        $source_path = '/' . trim($request_path, '/');
         $candidates = array_unique(array_filter([
             rtrim($current_url, '/') . '/',
             rtrim($current_url, '/'),
             rawurldecode(rtrim($current_url, '/') . '/'),
             rawurldecode(rtrim($current_url, '/')),
-            '/' . trim($request_path, '/') . '/',
-            '/' . trim($request_path, '/'),
+            trailingslashit($source_path),
+            $source_path,
+            rawurldecode(trailingslashit($source_path)),
+            rawurldecode($source_path),
         ]));
 
         $matched_key = null;
