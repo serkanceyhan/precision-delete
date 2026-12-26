@@ -13,12 +13,13 @@ Built to solve a real operational bottleneck: retiring hundreds of WooCommerce p
 
 ## Why Precision Delete?
 
-- **WPML & Polylang Native Sync:** Automatically detects linked translations (`TRID` / Polylang groups), deduplicates results cleanly, and lets you select which language versions to trash or force-delete together.
-- **Automatic 301 SEO Redirects & Plugin Sync:** Pre-fills each deleted item's primary `product_cat` / `category` URL (with inline editing before deletion) and supports either Precision Delete's built-in 301 handler or native sync with **Redirection**, **Rank Math SEO**, and **Yoast SEO Premium** (including automatic cleanup on Trash restore).
+- **Guided Bulk Deletion:** Search, select, then review the exact items, translations, and 301 targets before applying an action. Results include IDs, publication status, page links, and duplicate-title warnings.
+- **WPML & Polylang Native Sync:** Filter by missing, draft, or trashed translations and select which language versions to trash or permanently delete together.
+- **Automatic 301 SEO Redirects & Plugin Sync:** Review suggested targets in the item's language. Use Precision Delete's built-in handler or sync with **Redirection**, **Rank Math SEO**, and **Yoast SEO Premium**. Restoring an item removes its temporary redirect.
 - **Built for WooCommerce Catalogs & CSV Workflows:** Search by pasted **SKUs, Titles, or URLs** (Exact / Contains / Starts With), upload `.csv` files with optional per-row `redirect_url` targets, or browse directly using **Stock Status** (`In Stock`, `Out of Stock`, `On Backorder`), **Post Status**, **Content Type**, **Date Range**, and **Language** filters.
 - **Safe Unused Media Cleanup:** Optionally removes featured images and WooCommerce gallery attachments during permanent deletion — only after verifying they are not referenced by any other post, product gallery, or inline content.
 - **Chunked AJAX Execution:** Processes bulk actions in sequential batches with a live progress bar to avoid PHP `max_input_vars` limits and 504 timeouts on shared hosting.
-- **Dedicated 301 Redirect Manager:** Search, add, edit, bulk-remove, bulk-import CSV rules, and export active 301 rules to Standard, Redirection, or Rank Math CSV formats (`Precision Delete -> 301 Redirects`).
+- **Dedicated 301 Redirect Manager:** Manage and export rules, track hits and last-hit times for built-in redirects, and check for redirect loops and published URL conflicts.
 - **Centralized Trash Manager & Floating Delete Cart:** Bulk-restore trashed items (automatically clearing their temporary 301 rules), or stage products/posts directly from standard WordPress/WooCommerce list tables.
 - **Role-Based Access Control:** Grant Shop Managers or custom roles plugin access while keeping Settings restricted to Administrators.
 

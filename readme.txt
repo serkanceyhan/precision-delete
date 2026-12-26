@@ -3,7 +3,7 @@ Contributors: flux360, serkanceyhan
 Tags: bulk delete, woocommerce, 301 redirect, wpml, cleanup
 Requires at least: 5.8
 Tested up to: 7.2
-Stable tag: 3.3.0
+Stable tag: 3.4.0
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
@@ -16,16 +16,18 @@ SEO-safe bulk delete for WooCommerce products by SKU or stock status with 301 re
 
 Deleting products manually on **WPML** or **Polylang** stores—while tracking down shared gallery photos and setting up **301 redirects**—wastes hours. Precision Delete lets you search by **SKU list**, **title**, or **WooCommerce Stock Status** (`Out of Stock`, `On Backorder`, `In Stock`), review linked translations side-by-side, clean up unused images, and apply 301 redirects in safe AJAX batches.
 
-**100% Free & Open Source:** No artificial item limits, no row caps, and no hidden paywalls.
+**100% Free & Open Source:** Bulk actions run in batches. Search shows a notice when results reach the preview limit.
 
 ### Key Features
 
 * **Bulk Delete by SKU, Title, URL, or Stock Status:** Paste hundreds of SKUs, titles, or full URLs (one per line) using Exact, Contains, or Starts With logic—upload a CSV file with optional custom 301 targets—or leave the box blank to browse directly by Stock Status, Post Status, Date Range, and Language.
+* **Guided Bulk Deletion:** Search, select items and translations, and review the exact list and redirect targets before applying an action. Results identify same-title matches by their ID, status, and page link.
 * **CSV Bulk Import (Smart Search & 301 Redirects):** Upload `.csv` files (comma, semicolon, or tab delimited, with UTF-8 BOM support) to stage items by SKU, title, or URL with optional per-row 301 `redirect_url` overrides, or bulk-import `source_url, target_url` rules into the 301 Redirect Manager with duplicate skip/overwrite controls and self-redirect loop protection.
 * **Rank Math, Yoast SEO Premium & Redirection Sync:** Choose whether newly created 301 redirects are managed by Precision Delete's built-in handler or synced natively to **Redirection**, **Rank Math SEO**, or **Yoast SEO Premium** (including automatic rule cleanup when restoring items from Trash), plus 1-click CSV export presets for Redirection and Rank Math.
-* **Multilingual Sync (WPML & Polylang):** Automatically detects linked product and post translations, deduplicates groups cleanly, and lets you remove all or selected language versions together.
-* **Automatic 301 Redirects:** Automatically redirects deleted product or post URLs to their primary category (`product_cat` or `category`) or any custom URL you edit inline before deleting.
+* **Multilingual Sync (WPML & Polylang):** Select which translations to remove and filter items by missing, draft, or trashed translations in a target language.
+* **Automatic 301 Redirects:** Review suggested targets such as the item's category, a published copy with the same title and language, or the homepage in the item's language. Each target can be edited before applying an action.
 * **Built-in 301 Redirect Manager:** Search, add, edit, delete, bulk-import (CSV), and export (Standard, Redirection, or Rank Math CSV) all active 301 redirects from one dedicated screen.
+* **Built-in Redirect Tracking & Validation:** View hit counts and last-hit times, block self-redirects and redirect loops, and identify source URLs that still serve published content.
 * **Precision Filters & Custom Post Types:** Filter by Post Type (WooCommerce Products, Posts, Pages, public CPTs, Media Library), Post Status (Published, Draft, Private, Pending, Scheduled), WooCommerce Stock Status, and Date Range.
 * **Safe Unused Media Cleanup:** Optionally delete featured images and WooCommerce gallery images during permanent deletion — only after verifying they are not used by any other post, product gallery, or post content.
 * **Chunked AJAX Batching:** Processes large selections in sequential batches with a live progress bar to prevent `max_input_vars` truncation and 504 gateway timeouts.
@@ -54,26 +56,30 @@ Deleting products manually on **WPML** or **Polylang** stores—while tracking d
 
 == Usage ==
 
-**Step 1: Search & Filter Content**
+**Step 1 — Search and filter**
 
 1. Open **Precision Delete** in your admin menu.
 2. Choose **Match Logic** (`Exact Match`, `Contains`, or `Starts With`) and **Search In** (`Auto`, `SKU Only`, or `Name Only`).
-3. Select the **Content Types** (Products, Posts, Pages, Custom Post Types, or Media Library), **Status**, **Stock Status** (for WooCommerce Products), **Date Range**, and **Language** (if WPML or Polylang is active).
-4. Paste your SKUs, titles, or URLs in the text area (one per line)—upload a `.csv` file with optional `redirect_url` targets—or leave it blank to browse directly using your selected filters, then click **Start Smart Search**.
+3. Choose any content type, status, stock, date, source language, or translation filters you need.
+4. Paste one SKU, title, or URL per line, upload a CSV with optional `redirect_url` targets, or leave the list blank to search by filters. Click **Find candidates**.
 
-**Step 2: Review Matches, Translations & 301 Targets**
+**Step 2 — Select items and translations**
 
-1. Review the matched rows and any nested **Translations**.
-2. Each row pre-fills a recommended **301 Redirect Target** (typically the item's primary `product_cat` or `category`). You can edit any URL inline or uncheck the **301** column to skip redirecting that item.
-3. Optionally enable **Also permanently delete unused featured & gallery images** if you are performing a Permanent Delete.
-4. Click **Move Selected to Trash** or **Permanently Delete Selected** (or use individual row buttons).
+1. Check the ID, status, and page link for each match, especially when results have the same title.
+2. Select the items and translations you intend to remove. Selections persist across result pages. Click **Review selection**.
 
-**Step 3: Use the Floating Delete Cart (Optional)**
+**Step 3 — Review and apply**
+
+1. Check the selected items and translations, edit or turn off individual 301 targets, and remove any rows you want to keep.
+2. For permanent deletion, you can also enable cleanup of unused featured and gallery images.
+3. Choose **Move to Trash** or **Permanently delete**. The buttons show how many items and translations are selected.
+
+**Floating Delete Cart (optional)**
 
 1. From standard **Products**, **Posts**, or **Pages** admin screens, click **Precision Delete (Cart)** on a row or select multiple items and choose **Precision Delete (Add to Cart)** from Bulk Actions.
 2. Open the floating **Delete Cart** in the bottom-right corner, review/edit redirect URLs and translations, and click **Trash** or **Force Delete**.
 
-**Step 4: Manage 301 Redirects & Trash**
+**Manage 301 redirects and Trash**
 
 * Open **Precision Delete -> 301 Redirects** to search, add, edit, delete, bulk-import from CSV, or export active 301 rules to Standard, Redirection, or Rank Math CSV formats.
 * Open **Precision Delete -> Settings** to choose your preferred **301 Redirect Integration** handler (Built-in, Redirection, Rank Math SEO, or Yoast SEO Premium) and role access controls.
@@ -94,7 +100,7 @@ No. When the unused media cleanup option is enabled during permanent deletion, t
 When you restore an item via the Trash Manager, the plugin automatically removes its active 301 redirect from the redirect map so the restored page becomes accessible immediately.
 
 = How do I bulk delete out-of-stock WooCommerce products with 301 redirects? =
-Ensure **Products** is checked under Content Types, set **Stock Status** to `Out of Stock`, leave the SKU/title box blank (or combine it with SKUs/dates), and click **Start Smart Search**. Review the auto-suggested category 301 targets and delete in safe batches.
+Select **Products**, set **Stock Status** to `Out of Stock`, and click **Find candidates**. You can leave the search list blank or narrow the results with SKUs or dates. Select the products, review the 301 targets, and apply the action.
 
 = Does it work with Rank Math, Yoast SEO Premium, or the Redirection plugin? =
 Yes. Go to **Precision Delete -> Settings -> 301 Redirect Integration** to forward 301 redirects created during deletion directly into **Redirection**, **Rank Math SEO**, or **Yoast SEO Premium**. Restoring a trashed item also removes the synced rule automatically. You can also export local rules with 1-click Redirection or Rank Math CSV presets from the 301 Redirect Manager.
@@ -115,6 +121,15 @@ Yes. Both WPML and Polylang are supported across Smart Search, filter-only searc
 6. Floating Delete Cart widget directly inside WooCommerce Products and WordPress list tables.
 
 == Changelog ==
+
+= 3.4.0 =
+* Added a search, select, and review flow for bulk deletion. Items and translations start unselected, selections persist across pages, and confirmations show both counts.
+* Added a WPML and Polylang filter for missing, draft, and trashed translations. It works with an empty search list.
+* Grouped matches by pasted search term and added same-title warnings, IDs, publication status, and page links.
+* Added 301 suggestions for a single eligible published copy with the same title and language. Explicit CSV targets are preserved.
+* Added built-in 301 hit counts, last-hit timestamps, loop validation, and active URL conflict warnings.
+* Fixed built-in 301 redirects when a deleted URL resolves to an attachment and preserved published content at matching addresses.
+* Fixed the language of suggested category and homepage targets, and restored redirect cleanup using the original address when WordPress restores an item as a draft.
 
 = 3.3.0 =
 * Feature: Added **CSV Bulk Import** to Smart Search (`identifier`/`sku`/`title`/`url` with optional `redirect_url` override) and **301 Redirect Manager** (`source_url`, `target_url` with skip/overwrite duplicate modes, delimiter & UTF-8 BOM detection, and self-redirect loop protection).
@@ -179,6 +194,9 @@ Yes. Both WPML and Polylang are supported across Smart Search, filter-only searc
 * Fix: Resolved PHPCS warnings and improved security headers.
 
 == Upgrade Notice ==
+
+= 3.4.0 =
+Bulk deletion now has a selection review with item and translation counts. Adds translation status filters and 301 tracking, and improves redirect handling on multilingual sites.
 
 = 3.3.0 =
 Adds CSV Bulk Import for Smart Search and 301 Redirect Manager, URL matching, and native 301 redirect synchronization with Redirection, Rank Math SEO, and Yoast SEO Premium.
